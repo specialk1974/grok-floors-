@@ -941,21 +941,30 @@ def print_table(rows: list[tuple[dict, dict]]) -> None:
               f"{str(d.get('rank', '')):<4} {d['reason']}")
 
 
-def cmd_approve(args, cfg: dict) -> int:
-    snaps = {r["snapshot_id"]: r for r in read_csv(ROOT / cfg.get("output_dir", "output") / "snapshots.csv")}
-    s = snaps.get(args.snapshot)
+def record_approval(cfg: dict, snapshot_id: str, entry: float, stop: float, target: float,
+                    trigger_type: str, setup: str, reviewer: str, contract_review: str,
+                    social_only: str, root: Path = ROOT) -> tuple[bool, str]:
+    """Append a human-reviewed setup to approvals.csv. Returns (ok, message)."""
+    snaps = {r["snapshot_id"]: r for r in read_csv(root / cfg.get("output_dir", "output") / "snapshots.csv")}
+    s = snaps.get(snapshot_id)
     if s is None:
-        print("snapshot_id not found in output/snapshots.csv; run scan first")
-        return 2
-    row = {"approval_id": "A" + hashlib.sha1(f"{args.snapshot}|{iso(utcnow())}".encode()).hexdigest()[:10],
-           "created_utc": iso(utcnow()), "chain": s["chain"], "token_id": s["token_id"],
-           "snapshot_id": args.snapshot, "trigger_type": args.trigger_type, "entry_trigger": args.entry,
-           "stop": args.stop, "target": args.target, "contract_review": args.contract_review,
-           "setup_note": args.setup, "reviewer": args.reviewer, "social_only": args.social_only}
-    append_csv(ROOT / "approvals.csv", APPROVAL_FIELDS, [row])
-    print(f"Recorded {row['approval_id']}. It expires in {cfg['approval']['ttl_seconds']}s "
-          f"or when gate conditions change. Run paper-step to check for a later qualifying quote.")
-    return 0
+        return False, "snapshot_id not found in output/snapshots.csv; run scan first"
+    now = iso(utcnow())
+    row = {"approval_id": "A" + hashlib.sha1(f"{snapshot_id}|{now}|{entry}".encode()).hexdigest()[:10],
+           "created_utc": now, "chain": s["chain"], "token_id": s["token_id"],
+           "snapshot_id": snapshot_id, "trigger_type": trigger_type, "entry_trigger": entry,
+           "stop": stop, "target": target, "contract_review": contract_review,
+           "setup_note": setup, "reviewer": reviewer, "social_only": social_only}
+    append_csv(root / "approvals.csv", APPROVAL_FIELDS, [row])
+    return True, (f"Recorded {row['approval_id']}. It expires in {cfg['approval']['ttl_seconds']}s "
+                  f"or when gate conditions change. Paper-step checks for a later qualifying quote.")
+
+
+def cmd_approve(args, cfg: dict) -> int:
+    ok, msg = record_approval(cfg, args.snapshot, args.entry, args.stop, args.target, args.trigger_type,
+                              args.setup, args.reviewer, args.contract_review, args.social_only)
+    print(msg)
+    return 0 if ok else 2
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1015,27 +1024,32 @@ def main(argv: list[str] | None = None) -> int:
     return 1
 
 
-def run_loop(desk: Desk, minutes: float, sleep: Callable[[float], None] = time.sleep) -> int:
+def run_loop(desk: Desk, minutes: float, sleep: Callable[[float], None] | None = None,
+             stop_event: "threading.Event | None" = None) -> int:
+    """Step every interval for N minutes, then finalize. Stops early (and still
+    finalizes) on Ctrl+C or when stop_event is set (used by the desktop app)."""
+    import threading
+    stop_event = stop_event or threading.Event()
+    if sleep is None:
+        sleep = lambda s: stop_event.wait(s)  # noqa: E731
     interval = desk.cfg["session"]["interval_seconds"]
     deadline = desk.clock() + timedelta(minutes=minutes)
-    stop = {"flag": False}
-
-    def _sig(*_):
-        stop["flag"] = True
     try:
-        signal.signal(signal.SIGINT, _sig)
+        signal.signal(signal.SIGINT, lambda *_: stop_event.set())
     except ValueError:
-        pass  # not main thread (tests)
+        pass  # not the main thread (desktop app, tests)
     desk.note("SESSION_START", f"run for {minutes} minutes, every {interval}s, until {iso(deadline)}")
-    while not stop["flag"]:
+    while not stop_event.is_set():
         res = desk.step()
         print(f"{iso(desk.clock())} equity={res['equity']:.4f} fills={res['fills']} "
               f"open={len(desk.state.data['positions'])}", flush=True)
         nxt = desk.clock() + timedelta(seconds=interval)
         if nxt > deadline:
             break
-        while not stop["flag"] and desk.clock() < nxt:
+        while not stop_event.is_set() and desk.clock() < nxt:
             sleep(min(5.0, max(0.0, (nxt - desk.clock()).total_seconds())))
+    if stop_event.is_set():
+        desk.note("SESSION_STOP", "stopped early by user")
     res = desk.finalize()
     path = build_report(desk.out, desk.cfg)
     print(f"Session ended. equity={res['equity']:.4f} open={len(desk.state.data['positions'])} report={path}")

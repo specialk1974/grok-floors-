@@ -4,16 +4,41 @@ A local Python 3.11+ desk that watches four "floors" (Pump.fun, Robinhood, Fomo,
 
 **Paper only.** There are no trading APIs, no wallet keys and no order code. The HTTP client only talks to `api.dexscreener.com` (GET) and `api.hyperliquid.xyz/info` (POST `l2Book`), plus the optional Jev endpoint. Any URL containing `/exchange`, `/order`, `/trade` or `/swap` is refused before a connection is made.
 
+## Desktop app (Windows)
+
+1. Download the project: on GitHub press **Code > Download ZIP** and unzip it somewhere permanent, e.g. `Documents\grok-floors`. (Or `git clone` it.)
+2. Double-click **`install.bat`**. It checks Python 3.11+ (with tkinter), creates **Grok Floors Desk** shortcuts in the Start Menu and on the Desktop with the app icon, and opens the app.
+3. Pin it: open Start, find **Grok Floors Desk**, right-click > **Pin to taskbar** (Windows 11: Start > All apps > right-click > More > Pin to taskbar). After that it opens from the taskbar like any other program, no terminal needed.
+
+The window has buttons for everything the CLI does: Check data, Scan, Paper step, Approve setup (select a green WATCH row first), Start/Stop session with a minutes box, Report, and quick links to the watchlist, settings and output folder. Tabs show the floors table, paper tickets and the activity log.
+
+### Update button
+
+The top-right button checks this GitHub repo (`config.json > update.repo`, branch `main`) when the app starts and whenever you press it. When a newer commit exists it reads **Update available - install**. Pressing it:
+
+- downloads the latest code as a zip from `api.github.com` / `codeload.github.com` (no other hosts);
+- replaces the program files but **keeps your data**: `watchlist.csv`, `approvals.csv`, `manual_snapshots.csv`, everything in `output/`, and `config.json` (new settings are added, your values are never overwritten);
+- backs up every replaced file to `.backup/<time>/`, and rolls back automatically if the new code doesn't compile;
+- offers to restart the app.
+
+Updates are blocked while a session is running. If you make the repo private, set a `GITHUB_TOKEN` environment variable with read access so the updater can still download it. The first time you press it, the button says **Get latest version** because a fresh download doesn't know its own version yet.
+
+You can also update from a terminal: `py -3 updater.py`.
+
 ## Files
 
 | File | What it is |
 |---|---|
 | `floors.py` | The whole desk: data collection, six gates, paper desk, CLI, report |
+| `desk_app.py` | The desktop window (Tkinter, standard library) |
+| `updater.py` | Self-update from GitHub, keeps your data, backs up and rolls back |
+| `install.bat` / `install.ps1` | Creates the Start Menu + Desktop shortcuts with the icon |
+| `assets/icon.ico`, `assets/icon.png` | App icon |
 | `config.json` | Interval, staleness, gate thresholds, risk caps, cost model, Jev settings |
 | `watchlist.csv` | `floor,chain,token_id,pair_id,label` (ships with Hyperliquid BTC/ETH only) |
 | `approvals.csv` | Human-reviewed setups. Without a valid row here, nothing is ever filled |
 | `manual_snapshots.csv` | Verified manual observations for pools the API doesn't cover |
-| `tests/test_floors.py` | 54 synthetic-fixture tests (no network) |
+| `tests/` | 61 synthetic-fixture tests (no network), incl. updater safety tests |
 | `output/` | `snapshots.csv`, `decisions.csv`, `trades.csv`, `equity.csv`, `state.json`, `raw/*.jsonl`, `report.html` |
 
 ## Setup (Windows PowerShell)

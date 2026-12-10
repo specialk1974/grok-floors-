@@ -25,10 +25,10 @@
   "paper": {
     "starting_cash": 150.0,
     "max_open_positions": 5,
-    "max_token_pct": 0.10,
-    "max_total_exposure_pct": 0.30,
+    "max_token_pct": 0.1,
+    "max_total_exposure_pct": 0.3,
     "max_risk_pct": 0.01,
-    "entry_halt_equity": 142.50,
+    "entry_halt_equity": 142.5,
     "fee_pct_per_side": 0.005,
     "slippage_pct_per_side": 0.005,
     "fixed_fee_per_side_usd": 0.0,
@@ -38,9 +38,14 @@
     "enabled": false,
     "endpoint": "https://api.typesafe.ai/v1/systemone",
     "model": "jev-latest",
-    "min_a": 0.80,
-    "max_b": 0.20,
+    "min_a": 0.8,
+    "max_b": 0.2,
     "timeout_seconds": 20
   },
-  "output_dir": "output"
+  "output_dir": "output",
+  "update": {
+    "repo": "specialk1974/grok-floors-",
+    "branch": "main",
+    "check_on_start": true
+  }
 }
