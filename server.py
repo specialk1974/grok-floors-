@@ -138,6 +138,33 @@ class Engine:
                     self.next_auto = _t.time() + self.cfg()["session"]["interval_seconds"]
             _t.sleep(1)
 
+    def set_auto_trade(self, on: bool) -> None:
+        """Paper auto-trade switch, saved in config.json (auto_trade.enabled)."""
+        path = self.root / "config.json"
+        with self.lock:
+            cfg = json.loads(path.read_text(encoding="utf-8"))
+            cfg.setdefault("auto_trade", {})["enabled"] = bool(on)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+            os.replace(tmp, path)
+        self.log.write(f"Auto-trade {'ON' if on else 'OFF'} (paper only)\n")
+
+    def reset_desk(self) -> str:
+        """Archive output/ and start a fresh $150 paper desk."""
+        if self.session_stop or self.busy:
+            raise ValueError("Stop the session and wait for the current scan to finish first.")
+        from datetime import datetime, timezone
+        out = self.out()
+        if not out.exists():
+            return ""
+        dest = self.root / "output_archive" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with self.lock:
+            out.rename(dest)
+            out.mkdir()
+        self.log.write(f"Paper desk reset. Old session archived to {dest}\n")
+        return str(dest)
+
     def start_session(self, minutes: float) -> bool:
         if not (0 < minutes <= 24 * 60):
             raise ValueError("minutes must be between 1 and 1440")
@@ -307,6 +334,7 @@ class Engine:
             "version": self.version(), "frozen": FROZEN, "busy": self.busy, "error": self.last_error,
             "session": {"running": bool(self.session_stop), "minutes": self.session_minutes,
                         "started": self.session_started if self.session_stop else ""},
+            "auto_trade": F.auto_cfg(cfg),
             "auto": {"on": self.auto_on, "next_in": max(0, int(self.next_auto - __import__("time").time()))
                      if self.auto_on else None, "last_discovery": d.get("last_discovery"),
                      "discovery": bool((cfg.get("discovery") or {}).get("enabled", True))},
@@ -398,6 +426,11 @@ def make_handler(engine: Engine, token: str):
                 elif path == "/api/auto":
                     engine.set_auto(bool(body.get("on")))
                     ok = True
+                elif path == "/api/autotrade":
+                    engine.set_auto_trade(bool(body.get("on")))
+                    ok = True
+                elif path == "/api/reset":
+                    return self._json(200, {"ok": True, "path": engine.reset_desk()})
                 elif path == "/api/session/stop":
                     ok = engine.stop_session()
                 elif path == "/api/approve":

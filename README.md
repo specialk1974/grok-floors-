@@ -17,6 +17,17 @@ With **Auto-scan on** (the default when the app opens) the floor bots look for c
 
 For each coin the bots pick its deepest pool, then the six checks run on fresh pair data. Found coins are leads only: promoted listings never count as evidence, and a paper fill still needs your approved setup. Up to 8 coins per floor (`config.json > discovery`). Coins you add to `watchlist.csv` are always scanned too, and coins with an open paper position stay on the list until closed. Command line: `py -3 floors.py discover`.
 
+## Auto-trade (paper only)
+
+With **Auto-trade** on (the default) the bots also trade on paper by themselves, with no approval from you:
+
+1. A coin passes all six checks on at least two scans in a row.
+2. The bots write a setup: entry at or above the current price, stop 5% below, target 2x the stop distance (`config.json > auto_trade`).
+3. On a **later** quote that meets the entry while all six checks still pass, the desk paper-fills it with modeled fees and slippage.
+4. It closes at the stop (at the observed price, not the stop), the target, or after 3 hours at the observed price.
+
+Every risk cap still applies: max 5 positions, 10% of equity per coin, 30% total exposure, 1% planned loss per trade, and no new entries once equity falls to $142.50. Auto setups skip the manual contract review, so their tickets are labelled `AUTO (no manual contract review)`. Nothing here touches real money: there are no wallets, keys or order endpoints. Settings > **Reset paper desk** archives the session and starts a fresh $150.
+
 ## Easiest: download the Windows app
 
 **[Download GrokFloorsDesk.exe](https://github.com/specialk1974/grok-floors-/releases/latest/download/GrokFloorsDesk.exe)** and double-click it. No Python or unzipping needed.

@@ -26,6 +26,7 @@ def srv(tmp_path):
     cfg = json.loads((tmp_path / "config.json").read_text())
     cfg["discovery"]["enabled"] = False
     cfg["session"]["auto_scan_on_open"] = False
+    cfg["auto_trade"]["enabled"] = False
     (tmp_path / "config.json").write_text(json.dumps(cfg))
     http = FakeHttp()
     eng = server.Engine(root=tmp_path, desk_factory=lambda cfg: F.Desk(cfg, root=tmp_path, http=http, env={}))
@@ -140,3 +141,17 @@ def test_auto_scan_steps_and_discover_endpoint(srv):
     assert call(url, "/api/discover", token, {})[0] == 200
     wait_idle(eng)
     assert not call(url, "/api/state", token)[1]["auto"]["on"]
+
+
+def test_autotrade_toggle_persists_and_reset(srv):
+    eng, url, token = srv
+    assert not call(url, "/api/state", token)[1]["auto_trade"]["enabled"]
+    assert call(url, "/api/autotrade", token, {"on": True})[0] == 200
+    assert json.loads((eng.root / "config.json").read_text())["auto_trade"]["enabled"] is True
+    assert call(url, "/api/state", token)[1]["auto_trade"]["enabled"]
+    call(url, "/api/scan", token, {})
+    wait_idle(eng)
+    code, j = call(url, "/api/reset", token, {})
+    assert code == 200 and Path(j["path"]).exists()
+    assert not F.read_csv(eng.root / "output" / "snapshots.csv")
+    assert call(url, "/api/state", token)[1]["desk"]["cash"] == 150.0

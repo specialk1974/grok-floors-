@@ -142,7 +142,7 @@ th:first-child,td:first-child{text-align:left}
 
 /* ---- terminal 2 additions ---- */
 .nav .btn{min-height:44px}
-.nav a{padding:8px 10px}
+.nav a{padding:8px 9px;gap:6px}.nav{gap:5px}.nav .btn{padding:0 11px}
 #setBtn{font-size:18px;padding:0 12px}.nav .badge{font-size:10.5px}
 .nav select{font:600 14px Inter,'Segoe UI',sans-serif;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--pan2);color:var(--ink);padding:0 10px}
 .btn[disabled]{opacity:.5;cursor:wait}
@@ -176,7 +176,7 @@ th:first-child,td:first-child{text-align:left}
   <div class="mains">main screen: <b id="mainSym">-</b> <span id="mainChg"></span></div>
   <div class="team" id="team" aria-label="Desk team"></div>
   <span class="busy" id="busy"></span>
-  <button class="ver" id="verBtn" title="Updates">v-</button><span class="pill">PAPER</span><span class="mode" id="mode">Live public data · paper only</span><span class="health" id="health" title="Data health per floor"></span>
+  <button class="ver" id="verBtn" title="Updates">v-</button><span class="pill" id="pill">PAPER</span><span class="mode" id="mode">Live public data · paper only</span><span class="health" id="health" title="Data health per floor"></span>
 </header>
 <p class="banner" id="banner" hidden></p>
 <nav class="nav" id="nav" aria-label="Trading floors"></nav>
@@ -230,7 +230,7 @@ th:first-child,td:first-child{text-align:left}
   <div class="dbox">
     <div class="ch"><h2>Settings</h2><button class="btn" id="closeDrawer">Close</button></div>
     <h3>Your files</h3>
-    <div><button class="btn" data-open="watchlist">Edit watchlist</button><button class="btn" data-open="settings">Edit settings</button><button class="btn" data-open="manual">Manual snapshots</button><button class="btn" data-open="output">Output folder</button><button class="btn" data-open="report">Open report</button><button class="btn" id="stepBtn">Run one paper step</button></div>
+    <div><button class="btn" data-open="watchlist">Edit watchlist</button><button class="btn" data-open="settings">Edit settings</button><button class="btn" data-open="manual">Manual snapshots</button><button class="btn" data-open="output">Output folder</button><button class="btn" data-open="report">Open report</button><button class="btn" id="stepBtn">Run one paper step</button><button class="btn" id="resetBtn">Reset paper desk ($150)</button></div>
     <p class="note">The bots find coins by themselves: Pump.fun from DEX Screener's newest Solana "pump" tokens and PumpSwap pairs, Robinhood from Robinhood Chain listings, FOMO from trending/boosted Solana tokens ranked by 1h momentum, Hyperliquid BTC and ETH books. Found coins are leads only and must pass all six checks. To add your own coins: watchlist rows are floor, chain, token contract, pair address, label. Identify coins by chain and contract, never by ticker. Save the file, then press Scan now.</p>
     <h3>Risk and rules</h3>
     <div class="kv" id="limits"></div>
@@ -364,6 +364,7 @@ function renderTop() {
   vb.textContent = (u && u.available ? 'Update ' : '') + S.version;
   vb.classList.toggle('new', !!(u && u.available));
   vb.title = u && u.available ? `New version ${u.latest} ready: click to install` : 'Check for updates';
+  $('pill').textContent = S.auto_trade.enabled ? 'PAPER · AUTO' : 'PAPER';
   $('busy').textContent = S.busy ? S.busy + '…' : (S.session.running ? 'session running' : '');
   $('health').innerHTML = FK.map(f => { const rs = rowsOf(f); const ok = rs.some(r => r.status === 'OK'), bad = rs.some(r => r.status !== 'OK');
     return `<i class="${!rs.length ? '' : ok && !bad ? 'ok' : ok ? '' : 'bad'}" title="${FLOORS[f].name}: ${rs.length ? rs.filter(r => r.status === 'OK').length + '/' + rs.length + ' OK' : 'no assets'}"></i>`; }).join('');
@@ -374,11 +375,11 @@ function renderNav() {
   const ready = f => rowsOf(f).filter(r => r.verdict === 'WATCH').length;
   const run = S.session.running, busy = !!S.busy;
   const h = `<a href="#overview" data-f="overview" ${view === 'overview' ? 'aria-current="page"' : ''}><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#2a2b34"/><g fill="#fff"><rect x="8" y="8" width="10" height="10" rx="2"/><rect x="22" y="8" width="10" height="10" rx="2"/><rect x="8" y="22" width="10" height="10" rx="2"/><rect x="22" y="22" width="10" height="10" rx="2"/></g></svg><span>All floors</span></a>` +
-    FK.map(f => `<a href="#${encodeURIComponent(f)}" data-f="${f}" ${view === f ? 'aria-current="page"' : ''}><svg viewBox="0 0 40 40">${glyph(f)}</svg><span>${FLOORS[f].room}/4 ${FLOORS[f].name}</span><em class="badge ${ready(f) ? 'hot' : ''}">${f === 'Hyperliquid' ? 'observe' : ready(f) + ' ready'}</em></a>`).join('') +
+    FK.map(f => `<a href="#${encodeURIComponent(f)}" data-f="${f}" ${view === f ? 'aria-current="page"' : ''}><svg viewBox="0 0 40 40">${glyph(f)}</svg><span>${FLOORS[f].room}/4 ${FLOORS[f].name}</span><em class="badge ${ready(f) ? 'hot' : ''}" title="coins passing all six checks">${f === 'Hyperliquid' ? 'obs' : ready(f)}</em></a>`).join('') +
     `<span class="sp"></span>` +
-    (run ? `<button class="btn on" id="stopBtn">Session running · Stop</button>`
-         : `<select id="mins" aria-label="Session length"><option value="15">15 min</option><option value="60">1 hour</option><option value="450">7.5 h</option></select><button class="btn" id="runBtn" ${busy ? 'disabled' : ''} title="Timed run that closes positions at the end">Start session</button>`) +
-    `<button class="btn ${S.auto.on ? 'on' : ''}" id="autoBtn" title="Bots find coins and scan every ${S.limits.interval / 60} min">Auto-scan ${S.auto.on ? 'on' : 'off'}</button><button class="btn" id="scanBtn" ${busy ? 'disabled' : ''} title="Find coins now and run the six checks">Scan now</button><button class="btn" id="setBtn" title="Settings: watchlist, rules, updates, log" aria-label="Settings">⚙</button>`;
+    (run ? `<button class="btn on" id="stopBtn">Stop session</button>`
+         : `<select id="mins" aria-label="Session length"><option value="15">15 min</option><option value="60">1 hour</option><option value="450">7.5 h</option></select><button class="btn" id="runBtn" ${busy ? 'disabled' : ''} title="Timed session that closes positions at the end">Run</button>`) +
+    `<button class="btn ${S.auto.on ? 'on' : ''}" id="autoBtn" title="Bots find coins and scan every ${S.limits.interval / 60} min" aria-pressed="${S.auto.on}">${S.auto.on ? '● ' : '○ '}Auto-scan</button><button class="btn ${S.auto_trade.enabled ? 'on' : ''}" id="tradeBtn" title="Paper only: bots set up and fill trades on READY coins by themselves" aria-pressed="${S.auto_trade.enabled}">${S.auto_trade.enabled ? '● ' : '○ '}Auto-trade</button><button class="btn" id="scanBtn" ${busy ? 'disabled' : ''} title="Find coins now and run the six checks">Scan</button><button class="btn" id="setBtn" title="Settings: watchlist, rules, updates, log" aria-label="Settings">⚙</button>`;
   const nav = $('nav'); const keep = $('mins') ? $('mins').value : null;
   if (nav.dataset.h !== h) { nav.innerHTML = h; nav.dataset.h = h; if (keep && $('mins')) $('mins').value = keep; }
 }
@@ -411,7 +412,7 @@ function renderFloor(f) {
     root.querySelector('#board').innerHTML = RULES.map(([k, t], i) => { const v = top.rules[k]; const col = hl ? '#9b9ca8' : v === 'PASS' ? '#3ee08f' : v ? '#ff3b4f' : '#9b9ca8';
       return `<circle cx="12" cy="${14 + i * 13}" r="3.5" fill="${col}"/><text x="21" y="${18 + i * 13}" fill="#d9d9e0" font-size="11" font-family="Inter">${i + 1} ${t}</text>`; }).join('');
     bubble(0, S.busy ? `${S.busy.toLowerCase()}…` : S.auto.on ? `next scan ${S.auto.next_in > 60 ? Math.ceil(S.auto.next_in / 60) + 'm' : S.auto.next_in + 's'}` : `scanning ${F.name}`); bubble(1, hl ? 'observe only' : `${top.label}: ${pass}/6`);
-    bubble(2, top.verdict === 'WATCH' ? 'WATCH, needs setup' : ''); bubble(3, S.desk.open ? `${S.desk.open} open` : '');
+    bubble(2, top.verdict === 'WATCH' ? (S.auto_trade.enabled ? 'auto setup on next quote' : 'WATCH, needs setup') : ''); bubble(3, S.desk.open ? `${S.desk.open} open` : '');
   } else {
     root.querySelector('#scrSym').textContent = F.name; root.querySelector('#scrPx').textContent = '';
     root.querySelector('#scrChart').innerHTML = `<text x="456" y="135" fill="#9b9ca8" font-size="14" text-anchor="middle" font-family="Inter">${S.busy || S.auto.on ? 'The bots are looking for ' + F.name + ' coins…' : 'Press Scan now or turn on Auto-scan'}</text>`;
@@ -468,7 +469,7 @@ function renderAnalysis() {
   let extra = '';
   if (h.length > 1) {
     const vals = h.concat(pos ? [+pos.stop, +pos.target] : []), lo = Math.min(...vals), hi = Math.max(...vals), y = q => 8 + (hi - q) / (hi - lo || 1) * (H - 30);
-    if (pos) extra = [['entry', +pos.entry_fill, '#9be7ff'], ['stop', +pos.stop, '#ff3b4f'], ['target', +pos.target, '#3ee08f']].map(([t, q, c]) => `<line x1="0" x2="${W}" y1="${y(q)}" y2="${y(q)}" stroke="${c}" stroke-dasharray="4 4"/><text x="4" y="${y(q) - 3}" fill="${c}" font-size="10">${t} ${px(q)}</text>`).join('');
+    if (pos) extra = [['entry', +pos.entry_fill, '#9be7ff'], ['stop', +pos.stop, '#ff3b4f'], ['target', +pos.target, '#3ee08f']].map(([t, q, c]) => `<line x1="0" x2="${W}" y1="${y(q)}" y2="${y(q)}" stroke="${c}" stroke-dasharray="4 4"/><text x="4" y="${Math.max(10, y(q) - 3)}" fill="${c}" font-size="10">${t} ${px(q)}</text>`).join('');
     const up = h[h.length - 1] >= h[0];
     const pts = h.map((q, i) => [i / (h.length - 1) * W, y(q)]), d = 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L');
     svg.innerHTML = `<path d="${d}L${W},${H - 22}L0,${H - 22}Z" fill="${up ? '#3ee08f' : '#ff3b4f'}" opacity=".12"/><path d="${d}" fill="none" stroke="${up ? '#3ee08f' : '#ff3b4f'}" stroke-width="2"/>${extra}` +
@@ -488,7 +489,7 @@ function renderAnalysis() {
   const prev = formKey && formKey.startsWith(r.key) ? readForm() : null;
   formKey = r.key + r.snapshot_id;
   const p0 = n(r.price) || 0;
-  ap.innerHTML = `<div class="apf"><h3><span>Approve a paper setup</span><small style="color:var(--mute);font:500 12px Inter">expires in ${S.limits.ttl / 60} min</small></h3>
+  ap.innerHTML = (S.auto_trade.enabled ? `<p class="note">Auto-trade is on: the bots will set this up and paper-fill it themselves if the next quote confirms. You can still add your own setup below.</p>` : '') + `<div class="apf"><h3><span>Approve a paper setup</span><small style="color:var(--mute);font:500 12px Inter">expires in ${S.limits.ttl / 60} min</small></h3>
     <div class="grid3"><label>Entry trigger<input type="number" step="any" id="apEntry" value="${prev?.entry ?? +p0.toPrecision(6)}"></label>
     <label>Stop<input type="number" step="any" id="apStop" value="${prev?.stop ?? +(p0 * .95).toPrecision(6)}"></label>
     <label>Target<input type="number" step="any" id="apTarget" value="${prev?.target ?? +(p0 * 1.1).toPrecision(6)}"></label></div>
@@ -511,24 +512,24 @@ function renderHolds() {
     return `<div class="hc" data-key="${esc(p.key)}"><div class="t"><i style="background:${F.color}">${esc((r?.label || p.token_id).slice(0, 2))}</i><b>${esc(r?.label || p.token_id.slice(0, 8))}</b></div>
       <small>${esc(p.ticket_id)} · ${esc(p.reviewer)} · ${esc(p.floor)}</small><div class="fig sp"><svg viewBox="0 0 120 44" preserveAspectRatio="none">${lineSVG((r?.history || []).slice(-30), 0, 2, 120, 40, g >= 0 ? '#3ee08f' : '#ff3b4f', true)}</svg></div>
       <span class="v">${money(v)}</span><span class="pl ${cls(g)}">${pct(g)}</span><small>stop ${px(p.stop)} · target ${px(p.target)}</small></div>`; });
-  while (cards.length < L.max_open) cards.push(`<div class="hc empty">Empty desk<br>approve a READY coin to fill it</div>`);
+  while (cards.length < L.max_open) cards.push(`<div class="hc empty">Empty desk<br>${S.auto_trade.enabled ? 'bots fill it from READY coins' : 'approve a READY coin to fill it'}</div>`);
   $('holds').innerHTML = cards.join('');
   const t = S.trades.slice().reverse();
   $('journal').innerHTML = t.length ? `<table><tr><th>ticket</th><th>floor</th><th>entry</th><th>units</th><th>exit</th><th>costs</th><th>net P&amp;L</th><th>status</th></tr>` +
     t.map(x => `<tr><td>${esc(x.ticket_id)} ${esc((allRows().find(r => r.token_id === x.token_id)?.label) || x.token_id.slice(0, 6))}</td><td>${esc(x.floor)}</td><td>${px(x.entry_fill)}</td><td>${(+x.units).toFixed(2)}</td><td>${x.exit_fill ? px(x.exit_fill) : '-'}</td><td>${x.total_costs ? money(+x.total_costs) : money(+x.entry_costs || 0)}</td><td class="${cls(+x.net_pnl)}">${x.net_pnl ? money(+x.net_pnl) : '-'}</td><td>${esc(x.status)}${x.exit_reason ? ' · ' + esc(x.exit_reason.split(' ')[0]) : ''}</td></tr>`).join('') + '</table>' : '';
 }
 const ACT = {TICKET: ['#7dffb0', 'PD'], EXIT: ['#9be7ff', 'EX'], GATE: ['#3ee08f', 'GT'], HALT: ['#ff3b4f', '!!'], UNRESOLVED: ['#ffd58a', '?'], GAP: ['#ffd58a', 'GP'],
-             WATCHLIST: ['#ffd58a', 'WL'], SESSION_START: ['#c9a6ff', 'CO'], SESSION_END: ['#c9a6ff', 'CO'], SESSION_STOP: ['#c9a6ff', 'CO'], DISCOVERY: ['#9be7ff', 'SC']};
+             WATCHLIST: ['#ffd58a', 'WL'], SESSION_START: ['#c9a6ff', 'CO'], SESSION_END: ['#c9a6ff', 'CO'], SESSION_STOP: ['#c9a6ff', 'CO'], DISCOVERY: ['#9be7ff', 'SC'], SETUP: ['#ffd166', 'AT']};
 function renderActivity() {
   const F = [['all', 'All'], ['tickets', 'Tickets'], ['ready', 'Ready'], ['warn', 'Warnings']];
   $('filt').innerHTML = F.map(([k, t]) => `<button data-af="${k}" aria-pressed="${actFilt === k}">${t}</button>`).join('');
   let a = S.activity.slice().reverse();
-  if (actFilt === 'tickets') a = a.filter(x => x.kind === 'TICKET' || x.kind === 'EXIT');
+  if (actFilt === 'tickets') a = a.filter(x => x.kind === 'TICKET' || x.kind === 'EXIT' || x.kind === 'SETUP');
   if (actFilt === 'ready') a = a.filter(x => x.kind === 'GATE');
   if (actFilt === 'warn') a = a.filter(x => ['HALT', 'UNRESOLVED', 'GAP', 'WATCHLIST'].includes(x.kind) || /REJECTED|SKIPPED|EXPIRED/.test(x.reason));
   const lab = x => (allRows().find(r => r.token_id === x.token_id)?.label) || (x.token_id || '').slice(0, 8);
   const h = a.slice(0, 80).map(x => { const [c, k] = ACT[x.kind] || ['#9b9ca8', '··'];
-    const title = x.kind === 'GATE' ? `${lab(x)} is READY on ${x.floor}` : x.kind === 'TICKET' ? `Ticket ${lab(x)}: ${x.verdict}` : x.kind === 'EXIT' ? `Closed ${lab(x)}` : x.kind.replace('_', ' ').toLowerCase().replace(/^./, s => s.toUpperCase());
+    const title = x.kind === 'GATE' ? `${lab(x)} is READY on ${x.floor}` : x.kind === 'TICKET' ? `Ticket ${lab(x)}: ${x.verdict}` : x.kind === 'EXIT' ? `Closed ${lab(x)}` : x.kind === 'SETUP' ? `Bots set up ${lab(x)}` : x.kind.replace('_', ' ').toLowerCase().replace(/^./, s => s.toUpperCase());
     return `<li><i style="background:${c}">${k}</i><div>${esc(title)}<small>${esc(x.reason)}</small></div><time>${hhmm(x.utc)}</time></li>`; }).join('');
   $('act').innerHTML = h || '<li><div><small>No activity yet. Press Scan now, or start a 15-minute pilot session.</small></div></li>';
 }
@@ -538,7 +539,7 @@ function renderDrawer() {
   $('limits').innerHTML = [['starting cash', money(S.desk.start)], ['max open positions', L.max_open], ['per coin', (L.token_pct * 100) + '% of equity'], ['total exposure', (L.exposure_pct * 100) + '% of equity'],
     ['planned loss', (L.risk_pct * 100) + '% per trade'], ['entry halt', money(L.halt)], ['fees + slippage', `${(L.fee * 100).toFixed(1)}% + ${(L.slip * 100).toFixed(1)}% per side`], ['scan interval', L.interval / 60 + ' min'],
     ['1 liquidity', '>= ' + big(G.min_liquidity_usd)], ['2 volume 1h', '> ' + big(G.min_volume_h1_usd)], ['3 5m rise', '< +' + G.max_change_m5_pct + '%'], ['4 sells', '< ' + G.sell_buy_ratio_reject + 'x buys'],
-    ['5 losses', G.max_closed_losses_per_token + ' = out'], ['6 evidence', 'never a post alone'], ['approval expires', L.ttl / 60 + ' min'], ['Jev review', L.jev ? 'on' : 'off (manual)']]
+    ['5 losses', G.max_closed_losses_per_token + ' = out'], ['6 evidence', 'never a post alone'], ['approval expires', L.ttl / 60 + ' min'], ['Jev review', L.jev ? 'on' : 'off (manual)'], ['auto-trade', S.auto_trade.enabled ? 'on (paper)' : 'off'], ['auto stop', '-' + (S.auto_trade.stop_pct * 100) + '%'], ['auto target', S.auto_trade.reward_risk + 'x the stop distance'], ['max hold', S.auto_trade.max_hold_minutes + ' min']]
     .map(([k, v]) => `<span class="chip"><em>${k}</em>${v}</span>`).join('');
   const u = S.update.info;
   $('updBox').innerHTML = `<b>${esc(S.version)}</b><span class="mode">${u ? (u.available ? 'New: ' + esc(u.latest) + ' · ' + esc(u.message || '') : 'You have the latest version') : esc(S.update.error || 'Not checked yet')}</span><span style="flex:1"></span>` +
@@ -554,6 +555,8 @@ document.addEventListener('click', async e => {
   if (t.matches('.ovc')) { location.hash = encodeURIComponent(t.dataset.go); return; }
   if (t.matches('.row[data-key], .hc[data-key]')) { sel = t.dataset.key; formKey = null; render(); return; }
   if (t.id === 'scanBtn') { await api('/api/discover', {}); return poll.now(); }
+  if (t.id === 'tradeBtn') { await api('/api/autotrade', {on: !S.auto_trade.enabled}); return poll.now(); }
+  if (t.id === 'resetBtn') { if (confirm('Start a fresh $150 paper desk? The current session is archived, not deleted.')) { await api('/api/reset', {}); toast('Fresh $150 paper desk started.'); } return poll.now(); }
   if (t.id === 'autoBtn') { await api('/api/auto', {on: !S.auto.on}); return poll.now(); }
   if (t.id === 'stepBtn') { await api('/api/step', {}); return poll.now(); }
   if (t.id === 'runBtn') { const m = +$('mins').value; if (m > 60 && !confirm(`Run a ${m}-minute session? Keep this app open and the computer awake.`)) return; await api('/api/session/start', {minutes: m}); return poll.now(); }

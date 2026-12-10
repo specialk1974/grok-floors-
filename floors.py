@@ -70,6 +70,20 @@ EQUITY_FIELDS = ["utc", "cash", "marked_positions", "equity", "open_positions",
 APPROVAL_FIELDS = ["approval_id", "created_utc", "chain", "token_id", "snapshot_id",
                    "trigger_type", "entry_trigger", "stop", "target",
                    "contract_review", "setup_note", "reviewer", "social_only"]
+AUTO_APPROVAL_FIELDS = APPROVAL_FIELDS + ["ttl_seconds"]
+AUTO_TRADE_DEFAULTS = {
+    "enabled": True,            # paper only: the bots write and fill their own setups
+    "stop_pct": 0.05,           # stop 5% under the trigger price
+    "reward_risk": 2.0,         # target = 2x the stop distance
+    "max_new_per_step": 2,      # at most this many new auto setups per scan
+    "min_quotes": 2,            # coin must have been seen on at least 2 scans (a setup, not a first glance)
+    "max_hold_minutes": 180,    # close at the observed price after this long (0 = never)
+    "ttl_seconds": 420,         # auto setups wait one scan interval (+ margin) for a later quote
+}
+
+
+def auto_cfg(cfg: dict) -> dict:
+    return dict(AUTO_TRADE_DEFAULTS, **(cfg.get("auto_trade") or {}))
 MANUAL_FIELDS = ["floor", "chain", "token_id", "pair_id", "observed_utc", "price_usd",
                  "liquidity_usd", "volume_h1", "buys_h1", "sells_h1", "change_m5",
                  "source", "verified_by"]
@@ -689,6 +703,9 @@ class Desk:
                 reason = "STOP (filled at adverse observed price, not the stop)"
             elif price >= pos["target"]:
                 reason = "TARGET"
+            elif pos.get("max_hold_minutes") and (parse_utc(pos["trade"].get("entry_utc")) or self.clock()) \
+                    <= self.clock() - timedelta(minutes=pos["max_hold_minutes"]):
+                reason = "TIME (max hold reached, closed at observed price)"
             elif force_close:
                 reason = "SESSION_END"
             if reason is None:
@@ -717,7 +734,46 @@ class Desk:
 
     # ---- approvals and entries
     def load_approvals(self) -> list[dict]:
-        return read_csv(self.root / "approvals.csv")
+        manual = [dict(r, _src="manual") for r in read_csv(self.root / "approvals.csv")]
+        return manual + [dict(r, _src="auto") for r in read_csv(self.out / "auto_approvals.csv")]
+
+    def create_auto_setups(self, rows: list[tuple[dict, dict]]) -> int:
+        """Auto-trade (paper): for READY coins, the bots write a rule-based setup that
+        must be met by a LATER quote: momentum continuation, entry at or above the
+        current price, stop stop_pct below, target reward_risk x the stop distance."""
+        a = auto_cfg(self.cfg)
+        d = self.state.data
+        if not a["enabled"] or d["entries_halted"]:
+            return 0
+        pending = {key_of(x.get("chain", ""), x.get("token_id", "")) for x in self.load_approvals()
+                   if x.get("approval_id") and x["approval_id"] not in d["approvals"]}
+        held = {p["key"] for p in d["positions"].values()}
+        seen = d.setdefault("seen_count", {})
+        made = []
+        watch = sorted([(s, g) for s, g in rows if g["verdict"] == "WATCH"], key=lambda sg: int(sg[1].get("rank") or 99))
+        for s, g in watch:
+            if len(made) >= a["max_new_per_step"] or len(d["positions"]) + len(made) >= self.cfg["paper"]["max_open_positions"]:
+                break
+            k = key_of(s["chain"], s["token_id"])
+            price = fnum(s.get("price_usd"))
+            if k in pending or k in held or not price or seen.get(k, 0) < a["min_quotes"]:
+                continue
+            stop = price * (1 - a["stop_pct"])
+            target = price + (price - stop) * a["reward_risk"]
+            now = iso(self.clock())
+            made.append({"approval_id": "X" + hashlib.sha1(f"{s['snapshot_id']}|auto".encode()).hexdigest()[:10],
+                         "created_utc": now, "chain": s["chain"], "token_id": s["token_id"],
+                         "snapshot_id": s["snapshot_id"], "trigger_type": "at_or_above", "entry_trigger": r6(price),
+                         "stop": r6(stop), "target": r6(target), "contract_review": "AUTO",
+                         "setup_note": f"auto momentum: rank {g.get('rank')}, entry >= {price:.8g}, "
+                                       f"stop -{a['stop_pct'] * 100:g}%, target {a['reward_risk']:g}R",
+                         "reviewer": "AUTO", "social_only": "NO", "ttl_seconds": a["ttl_seconds"]})
+            self.note("SETUP", f"bots set up {s.get('label') or s['token_id'][:8]}: entry >= {price:.8g}, "
+                               f"stop {stop:.8g}, target {target:.8g} (fills only on a later quote)",
+                      floor=s["floor"], chain=s["chain"], token_id=s["token_id"], snapshot_id=s["snapshot_id"],
+                      verdict="AUTO")
+        append_csv(self.out / "auto_approvals.csv", AUTO_APPROVAL_FIELDS, made)
+        return len(made)
 
     def _close_approval(self, a: dict, status: str, reason: str, snap_id: str = "") -> None:
         self.state.data["approvals"][a["approval_id"]] = {"status": status, "reason": reason,
@@ -745,7 +801,9 @@ class Desk:
                 problems.append("need 0 < stop < entry_trigger < target")
             if (a.get("trigger_type") or "") not in ("at_or_above", "at_or_below"):
                 problems.append("trigger_type must be at_or_above or at_or_below")
-            if (a.get("contract_review") or "").strip().upper() != "PASS":
+            is_auto = a.get("_src") == "auto"  # only rows the bots wrote themselves
+            if (a.get("contract_review") or "").strip().upper() != "PASS" and not (
+                    is_auto and (a.get("contract_review") or "") == "AUTO"):
                 problems.append("manual contract safety review not PASS")
             if (a.get("social_only") or "").strip().upper() != "NO":
                 problems.append("setup must be independent of social posts (social_only=NO)")
@@ -758,7 +816,8 @@ class Desk:
             if problems:
                 self._close_approval(a, "REJECTED", "; ".join(problems), a.get("snapshot_id", ""))
                 continue
-            if (now - created).total_seconds() > self.cfg["approval"]["ttl_seconds"]:
+            ttl = fnum(a.get("ttl_seconds")) or self.cfg["approval"]["ttl_seconds"]
+            if (now - created).total_seconds() > ttl:
                 self._close_approval(a, "EXPIRED_UNFILLED", "approval older than TTL; trigger not filled")
                 continue
             g = gates.get(k)
@@ -794,7 +853,12 @@ class Desk:
                 if not ok:
                     self._close_approval(a, "SKIPPED", label, snap["snapshot_id"])
                     continue
-                reviewer_label = label
+                reviewer_label = ("AUTO+" if is_auto else "") + label
+            elif is_auto:
+                if not auto_cfg(self.cfg)["enabled"]:
+                    self._close_approval(a, "SKIPPED", "auto-trade switched off", snap["snapshot_id"])
+                    continue
+                reviewer_label = "AUTO (no manual contract review)"
             else:
                 if not reviewer:
                     self._close_approval(a, "SKIPPED", "no Jev and no named manual reviewer",
@@ -822,7 +886,8 @@ class Desk:
             self.state.data["positions"][tid] = {
                 "key": k, "floor": snap["floor"], "chain": snap["chain"], "token_id": snap["token_id"],
                 "units": units, "entry_fill": entry_fill, "notional": notional, "entry_fee": entry_fee,
-                "stop": stop, "target": tgt, "trade": trade}
+                "stop": stop, "target": tgt, "trade": trade,
+                "max_hold_minutes": auto_cfg(self.cfg)["max_hold_minutes"] if is_auto else 0}
             self.state.data["approvals"][aid] = {"status": "FILLED", "ticket_id": tid, "utc": iso(now)}
             self.state.save()  # persist immediately: a restart can never fill this approval again
             self.note("TICKET", f"FILLED {units} units @ {entry_fill:.8f} (cap: {binding}); {reviewer_label}",
@@ -841,14 +906,23 @@ class Desk:
         interval = self.cfg["session"]["interval_seconds"]
         if last and (now - last).total_seconds() > 1.5 * interval:
             self.note("GAP", f"no data collected between {iso(last)} and {iso(now)}; not back-filled")
+        if allow_entries and d["entries_halted"] and d.get("halt_reason") == "session ended":
+            d["entries_halted"], d["halt_reason"] = False, ""  # a new run may trade again; equity halts stay
         snaps, rows = self.scan()
         gates = {key_of(s["chain"], s["token_id"]): g for s, g in rows}
+        seen = d.setdefault("seen_count", {})
+        for s, g in rows:
+            if s.get("status") == "OK":
+                k = key_of(s["chain"], s["token_id"])
+                seen[k] = seen.get(k, 0) + 1
         unresolved = self.process_exits(snaps, force_close=force_close)
         eq, _, _ = self.equity()
         if not d["entries_halted"] and eq <= self.cfg["paper"]["entry_halt_equity"]:
             d["entries_halted"], d["halt_reason"] = True, f"equity {eq:.2f} <= {self.cfg['paper']['entry_halt_equity']}"
             self.note("HALT", d["halt_reason"])
         fills = self.process_approvals(snaps, gates) if allow_entries else 0
+        if allow_entries:
+            self.create_auto_setups(rows)
         eq, marked, exposure = self.equity()
         append_csv(self.out / "equity.csv", EQUITY_FIELDS, [{
             "utc": iso(now), "cash": r6(d["cash"]), "marked_positions": r6(marked), "equity": r6(eq),

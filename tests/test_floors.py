@@ -59,6 +59,7 @@ def env(tmp_path):
     cfg = F.load_config(ROOT / "config.json")
     cfg["data"]["unchanged_source_max_seconds"] = 10 ** 9
     cfg["discovery"]["enabled"] = False
+    cfg["auto_trade"]["enabled"] = False
     (tmp_path / "watchlist.csv").write_text(
         "floor,chain,token_id,pair_id,label\n"
         f"Pump.fun,solana,{SOL_TOKEN},{SOL_PAIR},TEST\n"
@@ -459,3 +460,81 @@ def test_jev_errors_and_missing_key_block(env):
     assert not res and label.startswith("JEV_ERROR")
     res, label = F.jev_review(jev_cfg(env), {}, FakeJev({}), {})
     assert not res and label == "JEV_UNAVAILABLE"
+
+
+# ---------------------------------------------------------------- auto-trade (paper)
+
+def auto_env(env):
+    env["cfg"]["auto_trade"]["enabled"] = True
+    return env["make"]()
+
+
+def test_auto_trade_sets_up_then_fills_on_later_quote(env):
+    desk = auto_env(env)
+    desk.step()                       # seen 1x: no setup yet (min_quotes 2)
+    assert not F.read_csv(env["root"] / "output" / "auto_approvals.csv")
+    env["clock"].advance(300)
+    desk.step()                       # seen 2x: bots write a setup, but no fill on the same quote
+    setups = F.read_csv(env["root"] / "output" / "auto_approvals.csv")
+    assert len(setups) == 1 and setups[0]["reviewer"] == "AUTO" and not desk.state.data["positions"]
+    assert float(setups[0]["stop"]) == pytest.approx(0.95) and float(setups[0]["target"]) == pytest.approx(1.10)
+    env["clock"].advance(300)
+    res = desk.step()                 # later quote meets entry >= 1.00 -> paper fill
+    assert res["fills"] == 1
+    pos = next(iter(desk.state.data["positions"].values()))
+    assert pos["trade"]["reviewer"].startswith("AUTO") and pos["notional"] <= 15.0 + 1e-9
+
+
+def test_auto_trade_respects_halt_and_loss_block(env):
+    desk = auto_env(env)
+    desk.state.data["cash"] = 140.0
+    for _ in range(4):
+        desk.step()
+        env["clock"].advance(300)
+    assert not desk.state.data["positions"] and desk.state.data["entries_halted"]
+    desk2 = auto_env(env)
+    desk2.state.data.update({"cash": 150.0, "entries_halted": False, "halt_reason": ""})
+    desk2.state.data["losses"][F.key_of("solana", SOL_TOKEN)] = 2
+    for _ in range(4):
+        desk2.step()
+        env["clock"].advance(300)
+    assert not desk2.state.data["positions"]
+
+
+def test_auto_trade_off_never_fills(env):
+    desk = env["make"]()
+    for _ in range(5):
+        desk.step()
+        env["clock"].advance(300)
+    assert not desk.state.data["positions"]
+    assert not F.read_csv(env["root"] / "output" / "auto_approvals.csv")
+
+
+def test_auto_trade_one_setup_per_token_and_time_exit(env):
+    env["cfg"]["auto_trade"]["max_hold_minutes"] = 10
+    desk = auto_env(env)
+    for _ in range(3):
+        desk.step()
+        env["clock"].advance(300)
+    assert len(F.read_csv(env["root"] / "output" / "auto_approvals.csv")) == 1
+    assert len(desk.state.data["positions"]) == 1
+    env["clock"].advance(600)
+    desk.step()
+    assert desk.state.data["closed"][0]["exit_reason"].startswith("TIME")
+
+
+def test_hand_written_auto_row_cannot_skip_contract_review(env):
+    desk = env["make"]()
+    sid = first_snapshot(desk)
+    approve(env["root"], env["clock"], sid, approval_id="Xfake", reviewer="AUTO", contract_review="AUTO")
+    env["clock"].advance(60)
+    assert desk.step()["fills"] == 0
+    assert desk.state.data["approvals"]["Xfake"]["status"] == "REJECTED"
+
+
+def test_session_end_halt_clears_for_next_run(env):
+    desk = env["make"]()
+    desk.finalize()
+    assert desk.state.data["entries_halted"]
+    desk.step()
+    assert not desk.state.data["entries_halted"]

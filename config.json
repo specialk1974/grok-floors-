@@ -63,5 +63,14 @@
     ],
     "fomo_queries": [],
     "min_volume_h1_usd": 1000
+  },
+  "auto_trade": {
+    "enabled": true,
+    "stop_pct": 0.05,
+    "reward_risk": 2.0,
+    "max_new_per_step": 2,
+    "min_quotes": 2,
+    "max_hold_minutes": 180,
+    "ttl_seconds": 420
   }
 }
