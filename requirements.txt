@@ -1,0 +1,2 @@
+# floors.py itself uses only the Python 3.11+ standard library.
+pytest>=8.0

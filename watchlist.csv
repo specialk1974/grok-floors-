@@ -1,0 +1,3 @@
+floor,chain,token_id,pair_id,label
+Hyperliquid,hyperliquid,BTC,BTC,BTC book (observe only)
+Hyperliquid,hyperliquid,ETH,ETH,ETH book (observe only)

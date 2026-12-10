@@ -1,0 +1,46 @@
+{
+  "session": {
+    "timezone_note": "All timestamps are UTC. Pick a fixed window, e.g. 22:30-06:00 local, and pass it with run --minutes.",
+    "interval_seconds": 300,
+    "end_action": "close"
+  },
+  "data": {
+    "stale_seconds": 360,
+    "unchanged_source_max_seconds": 1200,
+    "http_timeout_seconds": 15,
+    "http_retries": 3,
+    "backoff_seconds": 2.0,
+    "hyperliquid_depth_levels": 10
+  },
+  "gates": {
+    "min_liquidity_usd": 40000,
+    "min_volume_h1_usd": 50000,
+    "max_change_m5_pct": 10.0,
+    "sell_buy_ratio_reject": 2.0,
+    "max_closed_losses_per_token": 2
+  },
+  "approval": {
+    "ttl_seconds": 300
+  },
+  "paper": {
+    "starting_cash": 150.0,
+    "max_open_positions": 5,
+    "max_token_pct": 0.10,
+    "max_total_exposure_pct": 0.30,
+    "max_risk_pct": 0.01,
+    "entry_halt_equity": 142.50,
+    "fee_pct_per_side": 0.005,
+    "slippage_pct_per_side": 0.005,
+    "fixed_fee_per_side_usd": 0.0,
+    "unit_decimals": 6
+  },
+  "jev": {
+    "enabled": false,
+    "endpoint": "https://api.typesafe.ai/v1/systemone",
+    "model": "jev-latest",
+    "min_a": 0.80,
+    "max_b": 0.20,
+    "timeout_seconds": 20
+  },
+  "output_dir": "output"
+}

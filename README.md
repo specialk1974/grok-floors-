@@ -1,0 +1,127 @@
+# Four-floor paper research desk
+
+A local Python 3.11+ desk that watches four "floors" (Pump.fun, Robinhood, Fomo, Hyperliquid), applies the six rules, ranks WATCH candidates and keeps one shared $150 **paper** balance.
+
+**Paper only.** There are no trading APIs, no wallet keys and no order code. The HTTP client only talks to `api.dexscreener.com` (GET) and `api.hyperliquid.xyz/info` (POST `l2Book`), plus the optional Jev endpoint. Any URL containing `/exchange`, `/order`, `/trade` or `/swap` is refused before a connection is made.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `floors.py` | The whole desk: data collection, six gates, paper desk, CLI, report |
+| `config.json` | Interval, staleness, gate thresholds, risk caps, cost model, Jev settings |
+| `watchlist.csv` | `floor,chain,token_id,pair_id,label` (ships with Hyperliquid BTC/ETH only) |
+| `approvals.csv` | Human-reviewed setups. Without a valid row here, nothing is ever filled |
+| `manual_snapshots.csv` | Verified manual observations for pools the API doesn't cover |
+| `tests/test_floors.py` | 54 synthetic-fixture tests (no network) |
+| `output/` | `snapshots.csv`, `decisions.csv`, `trades.csv`, `equity.csv`, `state.json`, `raw/*.jsonl`, `report.html` |
+
+## Setup (Windows PowerShell)
+
+```powershell
+cd grok-floors
+py -3 -m pip install -r requirements.txt
+py -3 -m pytest -q
+```
+
+macOS/Linux: use `python3` instead of `py -3`.
+
+## 1. Fill the watchlist
+
+Add 2–3 rows per DEX floor. Identify each token by **chain and contract**, never by ticker. Get `pair_id` from the DEX Screener pair URL (`dexscreener.com/<chain>/<pair_id>`).
+
+```csv
+floor,chain,token_id,pair_id,label
+Pump.fun,solana,<token mint>,<pair address>,MYTOKEN
+Robinhood,robinhood,0x<token contract>,0x<pair address>,RHTOKEN
+Fomo,solana,<token mint>,<pair address>,FOMOTOKEN
+Hyperliquid,hyperliquid,BTC,BTC,BTC book (observe only)
+Hyperliquid,hyperliquid,ETH,ETH,ETH book (observe only)
+```
+
+- DEX Screener chain ids: `solana`, `robinhood` (Robinhood Chain), `base`, `ethereum`, etc.
+- The same chain/token listed on two floors is merged (first floor wins; both labels are kept).
+- The API response's `baseToken.address` must equal your `token_id`, otherwise the snapshot is `MISMATCH` and skipped.
+- Early pump.fun bonding-curve tokens often have no DEX pool yet. Record them as unavailable; don't substitute a similar ticker.
+
+## 2. Commands
+
+```powershell
+py -3 floors.py check-data        # fetch once, show data health per asset
+py -3 floors.py scan              # fetch + six gates + ranked table
+py -3 floors.py paper-step        # scan + exits + approvals/fills + equity row
+py -3 floors.py run --minutes 15  # pilot: a step every 5 min, then finalize + report
+py -3 floors.py report            # rebuild output/report.html
+```
+
+Start with the 15-minute pilot, read `output/decisions.csv`, then use `--minutes 450` for a 7.5-hour session. Keep the computer awake. Ctrl+C stops cleanly (finalize + report).
+
+**New session:** delete or rename `output/` first. If `output/state.json` exists, `run` continues that session (this is how restarts avoid duplicate fills).
+
+## 3. The six rules (DEX floors)
+
+| # | Rule | Fails when |
+|---|---|---|
+| 1 | Liquidity | `liquidity.usd < 40,000` |
+| 2 | 1h volume | `volume.h1 <= 50,000` (must exceed) |
+| 3 | No chasing | `priceChange.m5 >= +10%`, or missing |
+| 4 | Order flow | 1h buys = 0, or sells >= 2 × buys |
+| 5 | Loss block | 2 closed losing paper trades in this chain/token this session |
+| 6 | Evidence | no verified market observation (a social post never counts) |
+
+Any missing field, `ERROR`, `MISMATCH` or `STALE` data means **SKIP**. Data is STALE when the snapshot is older than `stale_seconds`, when a manual observation is older than that, or when every market field has been identical for `unchanged_source_max_seconds` (retrieval time alone doesn't prove the source is fresh). Hyperliquid rows are always **OBSERVE**: best bid/ask and top-10-level depth are recorded separately and never compared with pool liquidity.
+
+WATCH candidates are ranked by 1h volume ÷ liquidity, ties broken by liquidity. **WATCH is not an entry.**
+
+## 4. Approving a setup (the only way a paper fill happens)
+
+After a `scan` shows a WATCH row, check the contract yourself (transfer restrictions, concentrated holders, mint/freeze authority), define a setup that doesn't rely on a social post, and record it:
+
+```powershell
+py -3 floors.py approve --snapshot S1a2b3c4d5e6 --entry 1.02 --stop 0.97 --target 1.12 `
+  --trigger-type at_or_above --setup "reclaim of 1h high with buys > sells" `
+  --reviewer KS --contract-review PASS --social-only NO
+```
+
+On each later `paper-step` the desk fills it only if **all** of these hold:
+
+- the approval is under 5 minutes old (`approval.ttl_seconds`), otherwise `EXPIRED_UNFILLED`;
+- a fresh quote retrieved **after** the approval meets the trigger;
+- the token is still WATCH on the fresh snapshot (any gate change expires it);
+- entries aren't halted, fewer than 5 positions are open and none in this token;
+- Jev passes (if enabled), or a named manual reviewer is present (labelled `MANUAL:<name>`).
+
+Rejected, skipped and expired tickets are logged in `decisions.csv` with the reason. Each approval can fill at most once, even across restarts.
+
+## 5. Paper accounting
+
+- Long only, no leverage, $150 shared cash.
+- Size = the smallest of: 1% equity planned loss (incl. modeled round-trip costs), 10% equity per token, 30% total exposure, available cash.
+- Costs: 0.5% fee + 0.5% slippage per side, plus optional fixed fee (`config.json → paper`). The guide's example ($1 entry, $0.95 stop) gives ~$0.07 risk/unit, so the 10% cap ($15) binds.
+- Entry fill = observed price + slippage (an observed price is not treated as a guaranteed fill).
+- Stop: if a later observed price is at or below the stop, the exit uses **that adverse observed price** minus slippage and fees, not the stop price.
+- No fresh quote means the position stays OPEN and is logged as UNRESOLVED; nothing is interpolated. Missed intervals are logged as GAP and never back-filled.
+- New entries stop for the session at equity <= $142.50. Equity marks positions at the last observed price minus exit costs.
+- At the end of `run`, entries stop and positions are closed at fresh quotes (`session.end_action: "close"`, or `"mark"` to only mark them). Positions without a fresh quote stay OPEN.
+
+## 6. Optional Jev review
+
+Set `"jev": {"enabled": true}` in `config.json` and put your key in the environment (never in a file):
+
+```powershell
+$env:TYPESAFE_API_KEY = "..."
+```
+
+The desk sends the snapshot, gate verdicts and setup as `state` to `POST https://api.typesafe.ai/v1/systemone` with two `noul` questions (A: complete verified evidence + documented setup? B: entry based solely on a social post?). It requires A >= 0.80 and B <= 0.20. Errors, missing answers or probabilities outside 0–1 block the ticket. Jev is only asked after the numeric gates pass, and can never override them. The request shape follows TypeSafe's public docs as of Dec 2026; check the current docs before enabling. The key is never logged.
+
+Without Jev, every approval needs `--reviewer` and is labelled MANUAL.
+
+## 7. Morning review
+
+Open `output/report.html` (four floor cards, rejection reasons by rule, equity line with the halt level, paper tickets, activity log). For the Prompt 4 audit, paste `decisions.csv`, `trades.csv` and `equity.csv` into Grok or Claude.
+
+## Tests
+
+`py -3 -m pytest -q` covers gate boundaries, de-duplication, token mismatch, stale/unchanged data, network failure, the two-loss block, risk/token/exposure caps, fees and adverse stop exits, approval expiry and validation, restart without duplicate fills, the equity halt, unresolved positions, gaps, the run loop and report, Jev thresholds/errors, and that no execution endpoint can be called.
+
+Simulated results do not predict live performance. Real fees and slippage on thin pools can be far higher than modeled.
