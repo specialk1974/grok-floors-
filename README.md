@@ -4,7 +4,16 @@ A local Python 3.11+ desk that watches four "floors" (Pump.fun, Robinhood, Fomo,
 
 **Paper only.** There are no trading APIs, no wallet keys and no order code. The HTTP client only talks to `api.dexscreener.com` (GET) and `api.hyperliquid.xyz/info` (POST `l2Book`), plus the optional Jev endpoint. Any URL containing `/exchange`, `/order`, `/trade` or `/swap` is refused before a connection is made.
 
-## Desktop app (Windows)
+## Easiest: download the Windows app
+
+**[Download GrokFloorsDesk.exe](https://github.com/specialk1974/grok-floors-/releases/latest/download/GrokFloorsDesk.exe)** and double-click it. No Python or unzipping needed.
+
+- Windows SmartScreen may say "Windows protected your PC" because the app isn't code-signed: click **More info > Run anyway**.
+- Pin it: while it's open, right-click its taskbar icon > **Pin to taskbar**. (Move the .exe out of Downloads first, e.g. to `Documents`, if you like.)
+- Your data (watchlist, approvals, settings, output) lives in `%LOCALAPPDATA%\GrokFloorsDesk`, so updates never touch it. The Watchlist / Settings / Output folder buttons open it.
+- The **Update** button checks GitHub Releases. Every push to `main` builds and tests a new .exe automatically (`.github/workflows/build-windows.yml`) and publishes it as the latest release; the app downloads it, verifies it and swaps itself, then restarts.
+
+## Desktop app from source (Windows)
 
 1. Download the project: on GitHub press **Code > Download ZIP** and unzip it somewhere permanent, e.g. `Documents\grok-floors`. (Or `git clone` it.)
 2. Double-click **`install.bat`**. It checks Python 3.11+ (with tkinter), creates **Grok Floors Desk** shortcuts in the Start Menu and on the Desktop with the app icon, and opens the app.

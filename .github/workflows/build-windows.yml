@@ -1,0 +1,62 @@
+name: Build Windows app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: python -m pip install --upgrade pip pyinstaller pytest
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Write build info
+        shell: pwsh
+        run: |
+          $tag = "v1.0.${{ github.run_number }}"
+          "BUILD_TAG = '$tag'`nBUILD_SHA = '${{ github.sha }}'`n" | Out-File -Encoding utf8 -FilePath _build_info.py
+          "TAG=$tag" | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_ENV
+
+      - name: Build GrokFloorsDesk.exe
+        shell: pwsh
+        run: >
+          pyinstaller --noconfirm --clean --onefile --windowed
+          --name GrokFloorsDesk --icon assets/icon.ico
+          --add-data "assets;assets" --add-data "config.json;."
+          --add-data "watchlist.csv;." --add-data "approvals.csv;."
+          --add-data "manual_snapshots.csv;."
+          --hidden-import _build_info
+          desk_app.py
+
+      - name: Smoke test the .exe
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\dist\GrokFloorsDesk.exe -ArgumentList "--selftest" -Wait -PassThru
+          Get-Content "$env:LOCALAPPDATA\GrokFloorsDesk\output\selftest.log"
+          if ($p.ExitCode -ne 0) { throw "selftest failed with exit code $($p.ExitCode)" }
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Grok Floors Desk ${{ env.TAG }}
+          body: |
+            Paper-only four-floor research desk for Windows.
+            Download GrokFloorsDesk.exe and double-click it. No Python needed.
+            Your data is kept in %LOCALAPPDATA%\GrokFloorsDesk.
+          files: dist/GrokFloorsDesk.exe
+          make_latest: true

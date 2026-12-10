@@ -35,7 +35,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-ROOT = Path(__file__).resolve().parent
+try:
+    from paths import DATA as ROOT  # data folder (project folder, or %LOCALAPPDATA% for the .exe)
+except ImportError:  # pragma: no cover
+    ROOT = Path(__file__).resolve().parent
 FLOORS = ("Pump.fun", "Robinhood", "Fomo", "Hyperliquid")
 DEX_FLOORS = ("Pump.fun", "Robinhood", "Fomo")
 

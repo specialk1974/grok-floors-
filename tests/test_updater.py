@@ -101,3 +101,59 @@ def test_wrong_archive_refused(install):
 def test_only_github_hosts(url):
     with pytest.raises(U.UpdateError, match="not allowed"):
         U._get(url)
+
+
+# ---------------------------------------------------------------- .exe releases
+
+import hashlib
+
+
+def release_fetch(tag="v1.0.5", body=b"MZnew-exe", digest=True):
+    def fetch(url):
+        if url.endswith("/releases/latest"):
+            asset = {"name": U.EXE_ASSET, "size": len(body),
+                     "browser_download_url": "https://github.com/o/r/releases/download/x/GrokFloorsDesk.exe"}
+            if digest:
+                asset["digest"] = "sha256:" + hashlib.sha256(body).hexdigest()
+            return json.dumps({"tag_name": tag, "name": f"Grok Floors Desk {tag}",
+                               "published_at": "2026-12-10T09:00:00Z", "assets": [asset]}).encode()
+        return body
+    return fetch
+
+
+def test_release_version_compare(install):
+    f = release_fetch("v1.0.12")
+    assert U.check_release(install, f, current="v1.0.9")["available"]
+    assert not U.check_release(install, f, current="v1.0.12")["available"]
+    assert not U.check_release(install, f, current="v1.0.13")["available"]
+    assert U.check_release(install, f, current="")["available"]
+
+
+def test_exe_swap(install):
+    exe = install / "GrokFloorsDesk.exe"
+    exe.write_bytes(b"MZold")
+    f = release_fetch()
+    info = U.check_release(install, f, current="v1.0.1")
+    U.apply_exe_update(info, exe, fetch=f)
+    assert exe.read_bytes() == b"MZnew-exe"
+    assert (install / "GrokFloorsDesk.old.exe").read_bytes() == b"MZold"
+    U.cleanup_old_exe(exe)
+    assert not (install / "GrokFloorsDesk.old.exe").exists()
+
+
+@pytest.mark.parametrize("body,tamper", [(b"<html>not exe", False), (b"MZgood", True)])
+def test_exe_rejects_bad_downloads(install, body, tamper):
+    exe = install / "GrokFloorsDesk.exe"
+    exe.write_bytes(b"MZold")
+    info = U.check_release(install, release_fetch(body=body), current="v1")
+    if tamper:
+        info["digest"] = "sha256:" + "0" * 64
+    with pytest.raises(U.UpdateError):
+        U.apply_exe_update(info, exe, fetch=release_fetch(body=body))
+    assert exe.read_bytes() == b"MZold"
+
+
+def test_release_without_exe_is_error(install):
+    f = lambda url: json.dumps({"tag_name": "v2", "assets": []}).encode()  # noqa: E731
+    with pytest.raises(U.UpdateError):
+        U.check_release(install, f)

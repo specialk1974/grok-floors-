@@ -15,15 +15,40 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from paths import ASSETS, DATA as ROOT, FROZEN  # noqa: E402
+
 os.chdir(ROOT)
-sys.path.insert(0, str(ROOT))
 
-import tkinter as tk  # noqa: E402
-from tkinter import messagebox, ttk  # noqa: E402
 
-import floors as F  # noqa: E402
-import updater  # noqa: E402
+
+def _fatal(msg: str) -> None:
+    """Show a startup error even under pythonw (no console) and log it."""
+    try:
+        (ROOT / "output").mkdir(exist_ok=True)
+        (ROOT / "output" / "app_error.log").write_text(msg, encoding="utf-8")
+    except OSError:
+        pass
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, msg[-1500:], "Grok Floors Desk - error", 0x10)
+            return
+        except Exception:  # noqa: BLE001
+            pass
+    sys.__stderr__ and sys.__stderr__.write(msg + "\n")
+
+
+try:
+    import tkinter as tk  # noqa: E402
+    from tkinter import messagebox, ttk  # noqa: E402
+
+    import floors as F  # noqa: E402
+    import updater  # noqa: E402
+except Exception:  # noqa: BLE001
+    _fatal("Grok Floors Desk could not start:\n\n" + traceback.format_exc() +
+           "\nIf it mentions tkinter, re-run the python.org installer and keep 'tcl/tk and IDLE' ticked.")
+    raise SystemExit(1)
 
 APP_NAME = "Grok Floors Desk"
 FLOOR_COLORS = {"Pump.fun": "#22c55e", "Robinhood": "#3b82f6", "Fomo": "#f59e0b", "Hyperliquid": "#a855f7"}
@@ -57,6 +82,8 @@ class App(tk.Tk):
         self.session_stop: threading.Event | None = None
         self.update_info: dict | None = None
         self.cfg = F.load_config()
+        if FROZEN:
+            updater.cleanup_old_exe(Path(sys.executable))
         self._build()
         self.refresh_status()
         self.after(150, self._drain)
@@ -67,10 +94,10 @@ class App(tk.Tk):
     # ------------------------------------------------------------------ ui
     def _set_icon(self) -> None:
         try:
-            if os.name == "nt" and (ROOT / "assets" / "icon.ico").exists():
-                self.iconbitmap(default=str(ROOT / "assets" / "icon.ico"))
+            if os.name == "nt" and (ASSETS / "icon.ico").exists():
+                self.iconbitmap(default=str(ASSETS / "icon.ico"))
             else:
-                self._icon = tk.PhotoImage(file=str(ROOT / "assets" / "icon.png"))
+                self._icon = tk.PhotoImage(file=str(ASSETS / "icon.png"))
                 self.iconphoto(True, self._icon)
         except tk.TclError:
             pass
@@ -165,6 +192,8 @@ class App(tk.Tk):
         self.nb = nb
 
     def _version_text(self) -> str:
+        if FROZEN:
+            return f"version {updater.current_tag() or 'dev'}"
         v = updater.local_version(ROOT)
         return f"version {v[:7]}" if v else "version: original install"
 
@@ -353,7 +382,7 @@ class App(tk.Tk):
     # ------------------------------------------------------------------ updates
     def check_updates(self, quiet: bool = False) -> None:
         def job():
-            return updater.check(ROOT)
+            return updater.check_release(ROOT) if FROZEN else updater.check(ROOT)
 
         def done(info, err):
             if err:
@@ -396,13 +425,15 @@ class App(tk.Tk):
             return
 
         def job():
+            if FROZEN:
+                return updater.apply_exe_update(info, Path(sys.executable))
             return updater.apply_update(ROOT, sha=info["latest"])
 
         def done(res, err):
             if err:
                 messagebox.showerror(APP_NAME, f"Update failed, nothing was lost:\n{err}")
                 return
-            print(f"Updated to {res['sha'][:7]}: changed {res['changed']} added {res['added']}")
+            print(f"Updated to {res['sha'][:12]}: changed {res['changed']} added {res['added']}")
             self.update_info = None
             self.version_lbl.configure(text=self._version_text())
             self.update_btn.configure(text="Check for updates")
@@ -411,6 +442,10 @@ class App(tk.Tk):
         self.work("Update", job, done)
 
     def restart(self) -> None:
+        if FROZEN:
+            subprocess.Popen([sys.executable], cwd=str(ROOT))
+            self.destroy()
+            return
         exe = sys.executable
         if os.name == "nt" and exe.lower().endswith("python.exe"):
             exe = exe[:-10] + "pythonw.exe"
@@ -491,8 +526,33 @@ class ApproveDialog(tk.Toplevel):
             self.destroy()
 
 
+def selftest() -> int:
+    """Used by install.bat: check Python, tkinter, config and that a window can be created."""
+    if sys.version_info < (3, 11):
+        if sys.stdout:
+            print(f"Python {sys.version.split()[0]} is too old; 3.11+ needed")
+        return 1
+    F.load_config()
+    F.load_watchlist(ROOT / "watchlist.csv")
+    root = tk.Tk()
+    root.withdraw()
+    root.destroy()
+    msg = f"selftest OK: Python {sys.version.split()[0]}, Tk {tk.TkVersion}, data folder {ROOT}"
+    (ROOT / "output").mkdir(exist_ok=True)
+    (ROOT / "output" / "selftest.log").write_text(msg, encoding="utf-8")
+    if sys.stdout:
+        print(msg)
+    return 0
+
+
 def main() -> None:
-    App().mainloop()
+    if "--selftest" in sys.argv:
+        raise SystemExit(selftest())
+    try:
+        App().mainloop()
+    except Exception:  # noqa: BLE001
+        _fatal("Grok Floors Desk stopped with an error:\n\n" + traceback.format_exc())
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

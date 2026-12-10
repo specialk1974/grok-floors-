@@ -4,3 +4,7 @@ output/*
 !output/.gitkeep
 .backup/
 .version
+_build_info.py
+build/
+dist/
+*.spec

@@ -21,10 +21,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-ROOT = Path(__file__).resolve().parent
+try:
+    from paths import DATA as ROOT
+except ImportError:  # pragma: no cover
+    ROOT = Path(__file__).resolve().parent
 DEFAULT_REPO = "specialk1974/grok-floors-"
 DEFAULT_BRANCH = "main"
-UPDATE_HOSTS = {"api.github.com", "codeload.github.com"}
+UPDATE_HOSTS = {"api.github.com", "codeload.github.com", "github.com",
+                "objects.githubusercontent.com", "release-assets.githubusercontent.com"}
+EXE_ASSET = "GrokFloorsDesk.exe"
+MAX_EXE_BYTES = 150 * 1024 * 1024
 USER_FILES = {"watchlist.csv", "approvals.csv", "manual_snapshots.csv", "config.json"}
 SKIP_DIRS = {"output", ".backup", ".git", "__pycache__", ".pytest_cache"}
 VERSION_FILE = ".version"
@@ -54,27 +60,94 @@ class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
         return new
 
 
-def _get(url: str, timeout: float = 30) -> bytes:
+def _get(url: str, timeout: float = 60, max_bytes: int = MAX_ZIP_BYTES) -> bytes:
     u = urlparse(url)
     if u.scheme != "https" or u.hostname not in UPDATE_HOSTS:
         raise UpdateError(f"host not allowed: {u.hostname}")
-    headers = {"User-Agent": "paper-research-desk-updater", "Accept": "application/vnd.github+json"}
+    accept = "application/vnd.github+json" if u.hostname == "api.github.com" else "application/octet-stream"
+    headers = {"User-Agent": "paper-research-desk-updater", "Accept": accept}
     token = os.environ.get("GITHUB_TOKEN", "")
     if token and u.hostname == "api.github.com":
         headers["Authorization"] = f"Bearer {token}"
     opener = urllib.request.build_opener(_GuardedRedirect)
     try:
         with opener.open(urllib.request.Request(url, headers=headers), timeout=timeout) as r:
-            data = r.read(MAX_ZIP_BYTES + 1)
+            data = r.read(max_bytes + 1)
     except UpdateError:
         raise
     except Exception as e:  # noqa: BLE001
         code = getattr(e, "code", None)
         hint = " (repo private? set GITHUB_TOKEN)" if code == 404 else ""
         raise UpdateError(f"download failed: {code or type(e).__name__}{hint}") from None
-    if len(data) > MAX_ZIP_BYTES:
+    if len(data) > max_bytes:
         raise UpdateError("download too large")
     return data
+
+
+# ---------------------------------------------------------------- .exe releases
+
+def current_tag() -> str:
+    try:
+        import _build_info  # written by the GitHub build
+        return _build_info.BUILD_TAG
+    except ImportError:
+        return ""
+
+
+def _tag_key(tag: str) -> tuple:
+    nums = [int(x) for x in "".join(c if c.isdigit() else " " for c in tag).split()]
+    return tuple(nums) or (0,)
+
+
+def check_release(root: Path = ROOT, fetch=_get, current: str | None = None) -> dict:
+    """Latest GitHub release that carries the Windows .exe."""
+    repo, _ = _settings(root)
+    rel = json.loads(fetch(f"https://api.github.com/repos/{repo}/releases/latest"))
+    asset = next((a for a in rel.get("assets", []) if a.get("name") == EXE_ASSET), None)
+    if asset is None:
+        raise UpdateError("latest release has no Windows app file")
+    cur = current_tag() if current is None else current
+    latest = rel.get("tag_name", "")
+    return {"latest": latest, "current": cur, "available": (not cur) or _tag_key(latest) > _tag_key(cur),
+            "message": (rel.get("name") or latest), "date": rel.get("published_at", ""),
+            "url": asset["browser_download_url"], "size": asset.get("size"),
+            "digest": asset.get("digest") or ""}
+
+
+def apply_exe_update(info: dict, exe: Path, fetch=None) -> dict:
+    """Download the new .exe and swap it in. Windows lets a running .exe be
+    renamed (not overwritten), so the old one becomes *.old.exe and is removed
+    on the next start."""
+    import hashlib
+    fetch = fetch or (lambda url: _get(url, timeout=300, max_bytes=MAX_EXE_BYTES))
+    data = fetch(info["url"])
+    if data[:2] != b"MZ":
+        raise UpdateError("download is not a Windows program")
+    if info.get("size") and len(data) != info["size"]:
+        raise UpdateError("download size mismatch")
+    dg = info.get("digest", "")
+    if dg.startswith("sha256:") and hashlib.sha256(data).hexdigest() != dg.split(":", 1)[1]:
+        raise UpdateError("download checksum mismatch")
+    new = exe.with_name(exe.stem + ".new.exe")
+    old = exe.with_name(exe.stem + ".old.exe")
+    new.write_bytes(data)
+    try:
+        if old.exists():
+            old.unlink()
+        exe.rename(old)
+        new.rename(exe)
+    except OSError as e:
+        if not exe.exists() and old.exists():
+            old.rename(exe)
+        raise UpdateError(f"could not replace the app file: {e}") from None
+    return {"sha": info["latest"], "changed": [exe.name], "added": [], "config_merged": False, "backup": str(old)}
+
+
+def cleanup_old_exe(exe: Path) -> None:
+    try:
+        exe.with_name(exe.stem + ".old.exe").unlink()
+    except OSError:
+        pass
 
 
 def local_version(root: Path = ROOT) -> str:
