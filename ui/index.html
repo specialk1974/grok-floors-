@@ -179,6 +179,7 @@ th:first-child,td:first-child{text-align:left}
   <button class="ver" id="verBtn" title="Updates">v-</button><span class="pill" id="pill">PAPER</span><span class="mode" id="mode">Live public data · paper only</span><span class="health" id="health" title="Data health per floor"></span>
 </header>
 <p class="banner" id="banner" hidden></p>
+<p class="banner" id="updBanner" hidden style="background:#163b29;color:#d7ffe9"></p>
 <nav class="nav" id="nav" aria-label="Trading floors"></nav>
 <main class="grid">
   <section class="card floor" id="ovCard" hidden>
@@ -274,7 +275,7 @@ const cls = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
 const ago = t => { if (!t) return '-'; const s = (Date.now() - Date.parse(t)) / 1000; return s < 90 ? Math.max(0, s | 0) + 's ago' : s < 5400 ? (s / 60 | 0) + 'm ago' : (s / 3600).toFixed(1) + 'h ago'; };
 const hhmm = t => t ? new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false}) : '';
 
-let S = null, view = location.hash.slice(1) ? decodeURIComponent(location.hash.slice(1)) : 'overview', sel = null, search = '', eqRange = 'all', actFilt = 'all', builtFloor = null, formKey = null;
+let manualOpen = false, S = null, view = location.hash.slice(1) ? decodeURIComponent(location.hash.slice(1)) : 'overview', sel = null, search = '', eqRange = 'all', actFilt = 'all', builtFloor = null, formKey = null;
 
 async function api(path, body) {
   const r = await fetch(path, {method: body === undefined ? 'GET' : 'POST', headers: {'X-Desk-Token': TOKEN, 'Content-Type': 'application/json'}, body: body === undefined ? undefined : JSON.stringify(body)});
@@ -361,9 +362,11 @@ function renderTop() {
   $('mainChg').innerHTML = main && n(main.m5) !== null ? `<span class="${cls(main.m5)}">${pct(main.m5)} 5m</span>` : '';
   $('team').innerHTML = TEAM.filter(t => t.k !== 'JV' || S.limits.jev).map(t => `<span title="${t.n}" style="border-color:${t.c};color:${t.c}">${t.k}</span>`).join('');
   const u = S.update.info, vb = $('verBtn');
-  vb.textContent = (u && u.available ? 'Update ' : '') + S.version;
+  vb.textContent = 'version ' + S.version + (u && u.available ? ' · update' : '');
   vb.classList.toggle('new', !!(u && u.available));
   vb.title = u && u.available ? `New version ${u.latest} ready: click to install` : 'Check for updates';
+  const ub = $('updBanner');
+  if (u && u.available) { ub.hidden = false; ub.innerHTML = `New version <b>${esc(u.latest)}</b> is ready. <button class="btn hot" id="updGo" style="min-height:32px;margin-left:8px">Install now</button>`; } else ub.hidden = true;
   $('pill').textContent = S.auto_trade.enabled ? 'PAPER · AUTO' : 'PAPER';
   $('busy').textContent = S.busy ? S.busy + '…' : (S.session.running ? 'session running' : '');
   $('health').innerHTML = FK.map(f => { const rs = rowsOf(f); const ok = rs.some(r => r.status === 'OK'), bad = rs.some(r => r.status !== 'OK');
@@ -485,11 +488,19 @@ function renderAnalysis() {
   // approval form only for WATCH rows; keep typed values between polls
   const ap = $('apf');
   if (r.verdict !== 'WATCH') { formKey = null; ap.innerHTML = pos || hl ? '' : '<p class="note">A paper ticket can only be approved while all six checks pass (READY).</p>'; return; }
+  if (S.auto_trade.enabled && !manualOpen) {
+    formKey = null;
+    const pend = S.activity.slice().reverse().find(x => x.kind === 'SETUP' && x.token_id === r.token_id);
+    ap.innerHTML = `<div class="apf"><h3><span>Auto-trade is handling this coin</span><small style="color:var(--grn);font:700 12px Outfit">NO APPROVAL NEEDED</small></h3>
+      <p class="note" style="margin:0">${pos ? 'The bots hold a paper position in this coin.' : pend ? 'Bots: ' + esc(pend.reason) : 'The bots write the setup after the next scan and paper-buy it if the following quote confirms.'}</p>
+      <div class="row2"><button class="btn" id="manualBtn" style="min-height:32px;font-size:12px">Add my own setup instead</button></div></div>`;
+    return;
+  }
   if (formKey === r.key + r.snapshot_id) return;
   const prev = formKey && formKey.startsWith(r.key) ? readForm() : null;
   formKey = r.key + r.snapshot_id;
   const p0 = n(r.price) || 0;
-  ap.innerHTML = (S.auto_trade.enabled ? `<p class="note">Auto-trade is on: the bots will set this up and paper-fill it themselves if the next quote confirms. You can still add your own setup below.</p>` : '') + `<div class="apf"><h3><span>Approve a paper setup</span><small style="color:var(--mute);font:500 12px Inter">expires in ${S.limits.ttl / 60} min</small></h3>
+  ap.innerHTML = `<div class="apf"><h3><span>${S.auto_trade.enabled ? 'Your own setup (optional)' : 'Approve a paper setup'}</span><small style="color:var(--mute);font:500 12px Inter">expires in ${S.limits.ttl / 60} min</small></h3>
     <div class="grid3"><label>Entry trigger<input type="number" step="any" id="apEntry" value="${prev?.entry ?? +p0.toPrecision(6)}"></label>
     <label>Stop<input type="number" step="any" id="apStop" value="${prev?.stop ?? +(p0 * .95).toPrecision(6)}"></label>
     <label>Target<input type="number" step="any" id="apTarget" value="${prev?.target ?? +(p0 * 1.1).toPrecision(6)}"></label></div>
@@ -553,8 +564,9 @@ window.addEventListener('hashchange', () => { view = decodeURIComponent(location
 document.addEventListener('click', async e => {
   const t = e.target.closest('button, .ovc, a[data-f]'); if (!t) return;
   if (t.matches('.ovc')) { location.hash = encodeURIComponent(t.dataset.go); return; }
-  if (t.matches('.row[data-key], .hc[data-key]')) { sel = t.dataset.key; formKey = null; render(); return; }
+  if (t.matches('.row[data-key], .hc[data-key]')) { sel = t.dataset.key; formKey = null; manualOpen = false; render(); return; }
   if (t.id === 'scanBtn') { await api('/api/discover', {}); return poll.now(); }
+  if (t.id === 'manualBtn') { manualOpen = true; formKey = null; render(); return; }
   if (t.id === 'tradeBtn') { await api('/api/autotrade', {on: !S.auto_trade.enabled}); return poll.now(); }
   if (t.id === 'resetBtn') { if (confirm('Start a fresh $150 paper desk? The current session is archived, not deleted.')) { await api('/api/reset', {}); toast('Fresh $150 paper desk started.'); } return poll.now(); }
   if (t.id === 'autoBtn') { await api('/api/auto', {on: !S.auto.on}); return poll.now(); }

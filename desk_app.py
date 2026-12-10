@@ -179,7 +179,7 @@ def main() -> None:
             updater.cleanup_old_exe(Path(sys.executable))
         engine = server.Engine()
         if F.load_config().get("update", {}).get("check_on_start", True):
-            engine.check_update()
+            engine.check_update(auto_install=F.load_config().get("update", {}).get("auto_install", True))
         if F.load_config().get("session", {}).get("auto_scan_on_open", True):
             engine.set_auto(True)  # the floor bots start looking for coins right away
         httpd, url, _ = server.start_server(engine)

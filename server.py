@@ -208,7 +208,7 @@ class Engine:
         self.log.write(msg + "\n")
         return ok, msg
 
-    def check_update(self) -> bool:
+    def check_update(self, auto_install: bool = False) -> bool:
         def job():
             self.update_error = ""
             try:
@@ -218,6 +218,13 @@ class Engine:
             except Exception as e:  # noqa: BLE001
                 self.update_error = str(e)
                 print(f"Update check failed: {e}")
+                return
+            info = self.update_info
+            if auto_install and FROZEN and info.get("available") and not self.session_stop:
+                print(f"Installing {info['latest']} automatically...")
+                self.updater.apply_exe_update(info, Path(sys.executable))
+                self.update_info = None
+                self.restart_requested = True
         return self._run("Check for updates", job)
 
     def apply_update(self) -> bool:

@@ -47,7 +47,8 @@
   "update": {
     "repo": "specialk1974/grok-floors-",
     "branch": "main",
-    "check_on_start": true
+    "check_on_start": true,
+    "auto_install": true
   },
   "discovery": {
     "enabled": true,
