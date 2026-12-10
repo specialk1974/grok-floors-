@@ -2,7 +2,8 @@
   "session": {
     "timezone_note": "All timestamps are UTC. Pick a fixed window, e.g. 22:30-06:00 local, and pass it with run --minutes.",
     "interval_seconds": 300,
-    "end_action": "close"
+    "end_action": "close",
+    "auto_scan_on_open": true
   },
   "data": {
     "stale_seconds": 360,
@@ -47,5 +48,22 @@
     "repo": "specialk1974/grok-floors-",
     "branch": "main",
     "check_on_start": true
+  },
+  "discovery": {
+    "enabled": true,
+    "refresh_minutes": 15,
+    "per_floor": 8,
+    "min_liquidity_usd": 5000,
+    "pump_queries": [
+      "pump"
+    ],
+    "robinhood_queries": [
+      "robinhood",
+      "hood"
+    ],
+    "fomo_queries": [
+      "SOL",
+      "trending"
+    ]
   }
 }

@@ -58,6 +58,7 @@ class FakeHttp(F.Http):
 def env(tmp_path):
     cfg = F.load_config(ROOT / "config.json")
     cfg["data"]["unchanged_source_max_seconds"] = 10 ** 9
+    cfg["discovery"]["enabled"] = False
     (tmp_path / "watchlist.csv").write_text(
         "floor,chain,token_id,pair_id,label\n"
         f"Pump.fun,solana,{SOL_TOKEN},{SOL_PAIR},TEST\n"

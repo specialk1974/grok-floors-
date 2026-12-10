@@ -23,6 +23,10 @@ def srv(tmp_path):
     (tmp_path / "watchlist.csv").write_text(
         "floor,chain,token_id,pair_id,label\n"
         f"Pump.fun,solana,{SOL_TOKEN},{SOL_PAIR},TEST\nHyperliquid,hyperliquid,BTC,BTC,BTC\n")
+    cfg = json.loads((tmp_path / "config.json").read_text())
+    cfg["discovery"]["enabled"] = False
+    cfg["session"]["auto_scan_on_open"] = False
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
     http = FakeHttp()
     eng = server.Engine(root=tmp_path, desk_factory=lambda cfg: F.Desk(cfg, root=tmp_path, http=http, env={}))
     httpd, url, token = server.start_server(eng)
@@ -120,3 +124,19 @@ def test_update_apply_needs_available_update(srv):
     _, url, token = srv
     code, j = call(url, "/api/update/apply", token, {})
     assert code == 400
+
+
+def test_auto_scan_steps_and_discover_endpoint(srv):
+    eng, url, token = srv
+    assert call(url, "/api/auto", token, {"on": True})[0] == 200
+    end = time.time() + 10
+    while time.time() < end and not F.read_csv(eng.root / "output" / "equity.csv"):
+        time.sleep(0.1)
+    assert F.read_csv(eng.root / "output" / "equity.csv")  # a step ran without any button press
+    st = call(url, "/api/state", token)[1]
+    assert st["auto"]["on"] and st["auto"]["next_in"] is not None
+    call(url, "/api/auto", token, {"on": False})
+    wait_idle(eng)
+    assert call(url, "/api/discover", token, {})[0] == 200
+    wait_idle(eng)
+    assert not call(url, "/api/state", token)[1]["auto"]["on"]

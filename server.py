@@ -64,6 +64,9 @@ class Engine:
         self.last_error = ""
         self.log = LogBuffer()
         self.restart_requested = False
+        self.auto_on = False
+        self.next_auto = 0.0
+        self._auto_thread: threading.Thread | None = None
 
     # ---------------------------------------------------------------- helpers
     def cfg(self) -> dict:
@@ -107,6 +110,33 @@ class Engine:
             res = self.desk_factory(self.cfg()).step()
             print(f"fills={res['fills']} equity={res['equity']:.4f} unresolved={res['unresolved']}")
         return self._run("Paper step", job)
+
+    def discover(self) -> bool:
+        def job():
+            desk = self.desk_factory(self.cfg())
+            counts = desk.maybe_discover(force=True)
+            print(f"Discovery: {counts}")
+            res = desk.step()
+            print(f"Scanned {len(res['snaps'])} coins; fills={res['fills']} equity={res['equity']:.4f}")
+        return self._run("Bots looking for coins", job)
+
+    def set_auto(self, on: bool) -> None:
+        """Auto-scan: a paper step every interval (collect only unless you approved a setup)."""
+        import time as _t
+        self.auto_on = bool(on)
+        if self.auto_on:
+            self.next_auto = _t.time()
+            if not (self._auto_thread and self._auto_thread.is_alive()):
+                self._auto_thread = threading.Thread(target=self._auto_loop, daemon=True)
+                self._auto_thread.start()
+
+    def _auto_loop(self) -> None:
+        import time as _t
+        while self.auto_on:
+            if _t.time() >= self.next_auto and not self.session_stop and not self.busy:
+                if self.step():
+                    self.next_auto = _t.time() + self.cfg()["session"]["interval_seconds"]
+            _t.sleep(1)
 
     def start_session(self, minutes: float) -> bool:
         if not (0 < minutes <= 24 * 60):
@@ -228,6 +258,11 @@ class Engine:
             if px is not None and s.get("status") == "OK":
                 hist.setdefault(k, []).append(px)
         gate_by_snap = {g["snapshot_id"]: g for g in decisions if g.get("kind") == "GATE"}
+        auto_src = {F.key_of(r["chain"], r["token_id"]): "bots: " + (r.get("source") or "feed")
+                    for r in F.read_csv(out / "auto_watchlist.csv")}
+        current = ({i.key for i in F.load_watchlist(self.root / "watchlist.csv")[0]} |
+                   {i.key for i in F.load_watchlist(out / "auto_watchlist.csv")[0]})
+        latest = {k: v for k, v in latest.items() if k in current}
         losses = d.get("losses", {})
         floors: dict[str, list] = {f: [] for f in F.FLOORS}
         for k, s in latest.items():
@@ -244,7 +279,7 @@ class Engine:
                 "bid_depth": F.fnum(s.get("bid_depth_usd")), "ask_depth": F.fnum(s.get("ask_depth_usd")),
                 "rules": {r: g.get(r, "") for r in F.RULE_KEYS}, "verdict": g.get("verdict", ""),
                 "rank": g.get("rank", ""), "reason": g.get("reason", ""), "losses": losses.get(k, 0),
-                "history": hist.get(k, [])[-HISTORY_POINTS:],
+                "history": hist.get(k, [])[-HISTORY_POINTS:], "found_by": auto_src.get(k, "your watchlist"),
             })
         for f in floors:
             floors[f].sort(key=lambda r: (r["verdict"] != "WATCH", int(r["rank"] or 99), r["label"]))
@@ -272,6 +307,9 @@ class Engine:
             "version": self.version(), "frozen": FROZEN, "busy": self.busy, "error": self.last_error,
             "session": {"running": bool(self.session_stop), "minutes": self.session_minutes,
                         "started": self.session_started if self.session_stop else ""},
+            "auto": {"on": self.auto_on, "next_in": max(0, int(self.next_auto - __import__("time").time()))
+                     if self.auto_on else None, "last_discovery": d.get("last_discovery"),
+                     "discovery": bool((cfg.get("discovery") or {}).get("enabled", True))},
             "update": {"info": self.update_info, "error": self.update_error},
             "desk": {"equity": eq, "cash": d["cash"], "start": d.get("starting_cash", p["starting_cash"]),
                      "marked": marked, "exposure": exposure, "open": len(d["positions"]),
@@ -355,6 +393,11 @@ def make_handler(engine: Engine, token: str):
                     ok = engine.step()
                 elif path == "/api/session/start":
                     ok = engine.start_session(float(body.get("minutes", 0)))
+                elif path == "/api/discover":
+                    ok = engine.discover()
+                elif path == "/api/auto":
+                    engine.set_auto(bool(body.get("on")))
+                    ok = True
                 elif path == "/api/session/stop":
                     ok = engine.stop_session()
                 elif path == "/api/approve":

@@ -230,8 +230,8 @@ th:first-child,td:first-child{text-align:left}
   <div class="dbox">
     <div class="ch"><h2>Settings</h2><button class="btn" id="closeDrawer">Close</button></div>
     <h3>Your files</h3>
-    <div><button class="btn" data-open="watchlist">Edit watchlist</button><button class="btn" data-open="settings">Edit settings</button><button class="btn" data-open="manual">Manual snapshots</button><button class="btn" data-open="output">Output folder</button><button class="btn" data-open="report">Open report</button></div>
-    <p class="note">Watchlist rows: floor, chain, token contract, pair address, label. Identify coins by chain and contract, never by ticker. Save the file, then press Scan now.</p>
+    <div><button class="btn" data-open="watchlist">Edit watchlist</button><button class="btn" data-open="settings">Edit settings</button><button class="btn" data-open="manual">Manual snapshots</button><button class="btn" data-open="output">Output folder</button><button class="btn" data-open="report">Open report</button><button class="btn" id="stepBtn">Run one paper step</button></div>
+    <p class="note">The bots find coins by themselves: Pump.fun from DEX Screener's newest Solana "pump" tokens and PumpSwap pairs, Robinhood from Robinhood Chain listings, FOMO from trending/boosted Solana tokens ranked by 1h momentum, Hyperliquid BTC and ETH books. Found coins are leads only and must pass all six checks. To add your own coins: watchlist rows are floor, chain, token contract, pair address, label. Identify coins by chain and contract, never by ticker. Save the file, then press Scan now.</p>
     <h3>Risk and rules</h3>
     <div class="kv" id="limits"></div>
     <h3>Updates</h3>
@@ -377,8 +377,8 @@ function renderNav() {
     FK.map(f => `<a href="#${encodeURIComponent(f)}" data-f="${f}" ${view === f ? 'aria-current="page"' : ''}><svg viewBox="0 0 40 40">${glyph(f)}</svg><span>${FLOORS[f].room}/4 ${FLOORS[f].name}</span><em class="badge ${ready(f) ? 'hot' : ''}">${f === 'Hyperliquid' ? 'observe' : ready(f) + ' ready'}</em></a>`).join('') +
     `<span class="sp"></span>` +
     (run ? `<button class="btn on" id="stopBtn">Session running · Stop</button>`
-         : `<select id="mins" aria-label="Session length"><option value="15">15 min</option><option value="60">1 hour</option><option value="450">7.5 h</option></select><button class="btn on" id="runBtn" ${busy ? 'disabled' : ''}>Start session</button>`) +
-    `<button class="btn" id="scanBtn" ${busy ? 'disabled' : ''} title="Fetch fresh quotes and run the six checks">Scan</button><button class="btn" id="stepBtn" ${busy ? 'disabled' : ''} title="Scan, check exits and fill approved setups">Step</button><button class="btn" id="setBtn" title="Settings: watchlist, rules, updates, log" aria-label="Settings">⚙</button>`;
+         : `<select id="mins" aria-label="Session length"><option value="15">15 min</option><option value="60">1 hour</option><option value="450">7.5 h</option></select><button class="btn" id="runBtn" ${busy ? 'disabled' : ''} title="Timed run that closes positions at the end">Start session</button>`) +
+    `<button class="btn ${S.auto.on ? 'on' : ''}" id="autoBtn" title="Bots find coins and scan every ${S.limits.interval / 60} min">Auto-scan ${S.auto.on ? 'on' : 'off'}</button><button class="btn" id="scanBtn" ${busy ? 'disabled' : ''} title="Find coins now and run the six checks">Scan now</button><button class="btn" id="setBtn" title="Settings: watchlist, rules, updates, log" aria-label="Settings">⚙</button>`;
   const nav = $('nav'); const keep = $('mins') ? $('mins').value : null;
   if (nav.dataset.h !== h) { nav.innerHTML = h; nav.dataset.h = h; if (keep && $('mins')) $('mins').value = keep; }
 }
@@ -388,7 +388,7 @@ function renderOverview() {
     const rej = Object.entries(S.rejections[f] || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${RULES.findIndex(r => r[0] === k) + 1} ${RULES.find(r => r[0] === k)[1]}: <b>${v}</b>`).join(' · ');
     const rows = rs.slice(0, 5).map(r => `<tr><td>${esc(r.label)}</td><td>${f === 'Hyperliquid' ? px(r.bid) : px(r.price)}</td><td class="${cls(r.m5)}">${f === 'Hyperliquid' ? 'book' : pct(r.m5)}</td><td>${stBadge(r)}</td></tr>`).join('');
     return `<div class="ovc" data-go="${f}"><h3><svg viewBox="0 0 40 40">${glyph(f)}</svg>${F.name}<small style="margin-left:auto;color:var(--mute);font:500 12px Inter">${rs.length} assets · ${f === 'Hyperliquid' ? 'observe only' : w + ' ready · ' + sk + ' dropped'}</small></h3>
-      ${rows ? `<table><tr><th>coin</th><th>price</th><th>5m</th><th></th></tr>${rows}</table>` : `<div class="empty-floor">No ${F.name} coins in your watchlist yet. Settings › Edit watchlist.</div>`}
+      ${rows ? `<table><tr><th>coin</th><th>price</th><th>5m</th><th></th></tr>${rows}</table>` : `<div class="empty-floor">${S.busy || S.auto.on ? `The bots are looking for ${F.name} coins…` : `No ${F.name} coins yet. Press Scan now.`}</div>`}
       ${rej ? `<div class="rej">Blocked most by rule ${rej}</div>` : ''}</div>`;
   }).join('');
 }
@@ -410,13 +410,13 @@ function renderFloor(f) {
     const pass = RULES.filter(([k]) => top.rules[k] === 'PASS').length;
     root.querySelector('#board').innerHTML = RULES.map(([k, t], i) => { const v = top.rules[k]; const col = hl ? '#9b9ca8' : v === 'PASS' ? '#3ee08f' : v ? '#ff3b4f' : '#9b9ca8';
       return `<circle cx="12" cy="${14 + i * 13}" r="3.5" fill="${col}"/><text x="21" y="${18 + i * 13}" fill="#d9d9e0" font-size="11" font-family="Inter">${i + 1} ${t}</text>`; }).join('');
-    bubble(0, `scanning ${F.name}`); bubble(1, hl ? 'observe only' : `${top.label}: ${pass}/6`);
+    bubble(0, S.busy ? `${S.busy.toLowerCase()}…` : S.auto.on ? `next scan ${S.auto.next_in > 60 ? Math.ceil(S.auto.next_in / 60) + 'm' : S.auto.next_in + 's'}` : `scanning ${F.name}`); bubble(1, hl ? 'observe only' : `${top.label}: ${pass}/6`);
     bubble(2, top.verdict === 'WATCH' ? 'WATCH, needs setup' : ''); bubble(3, S.desk.open ? `${S.desk.open} open` : '');
   } else {
     root.querySelector('#scrSym').textContent = F.name; root.querySelector('#scrPx').textContent = '';
-    root.querySelector('#scrChart').innerHTML = `<text x="456" y="135" fill="#9b9ca8" font-size="14" text-anchor="middle" font-family="Inter">Add ${F.name} coins in Settings › Edit watchlist, then Scan now</text>`;
+    root.querySelector('#scrChart').innerHTML = `<text x="456" y="135" fill="#9b9ca8" font-size="14" text-anchor="middle" font-family="Inter">${S.busy || S.auto.on ? 'The bots are looking for ' + F.name + ' coins…' : 'Press Scan now or turn on Auto-scan'}</text>`;
     root.querySelector('#scrCap').textContent = 'NO ASSETS ON THIS FLOOR'; root.querySelector('#board').innerHTML = RULES.map(([k, t], i) => `<text x="12" y="${18 + i * 13}" fill="#9b9ca8" font-size="11" font-family="Inter">${i + 1} ${t}</text>`).join('');
-    [0, 1, 2, 3].forEach(i => bubble(i, ''));
+    bubble(0, S.busy ? `${S.busy.toLowerCase()}…` : S.auto.on ? 'hunting for coins' : 'auto-scan is off'); [1, 2, 3].forEach(i => bubble(i, ''));
   }
   DESKS.forEach((_, i) => { const r = rs[i], m = root.querySelector('#mon' + i);
     m.innerHTML = r ? lineSVG(r.history || [], 16, 8, 88, 34, r.verdict === 'WATCH' ? '#3ee08f' : r.status === 'OK' ? '#ff3b4f' : '#555', false) + `<text x="60" y="51" fill="#ccc" font-size="7.5" font-family="Outfit" text-anchor="middle">${esc(r.label.slice(0, 12).toUpperCase())}</text>` : ''; });
@@ -428,7 +428,7 @@ function renderFloor(f) {
   const list = rs.filter(r => !search || (r.label + ' ' + r.token_id).toLowerCase().includes(search));
   $('scanN').textContent = `${rs.length} scanned · ${rs.filter(r => r.verdict === 'WATCH').length} ready · ${rs.filter(r => r.verdict === 'SKIP').length} dropped`;
   const h = list.map(r => `<button class="row ${top && r.key === top.key ? 'sel' : ''}" data-key="${esc(r.key)}" title="${esc(r.reason)}"><b>${esc(r.label)}</b>${stBadge(r)}<span class="dots">${dots(r)}</span><span class="${cls(r.m5)}" style="font-size:12px">${f === 'Hyperliquid' ? px(r.bid) : pct(r.m5)}</span></button>`).join('')
-    || `<div class="empty-floor" style="grid-column:1/-1">${rs.length ? 'No match' : `No ${F.name} coins yet. Open Settings › Edit watchlist, add chain, token contract and pair address, then press Scan now.`}</div>`;
+    || `<div class="empty-floor" style="grid-column:1/-1">${rs.length ? 'No match' : S.busy || S.auto.on ? `The bots are looking for ${F.name} coins. Results appear here after the scan.` : `No ${F.name} coins yet. Press Scan now, or add your own in Settings › Edit watchlist.`}</div>`;
   const sl = $('scanList'); if (sl.dataset.h !== h) { sl.innerHTML = h; sl.dataset.h = h; }
 }
 function renderBalance() {
@@ -457,7 +457,7 @@ function renderAnalysis() {
   const f = FLOORS[view] ? view : null;
   let r = f ? focusOf(f) : (allRows().find(x => x.key === sel) || allRows().filter(x => x.verdict === 'WATCH')[0] || allRows()[0]);
   $('anN').textContent = `${allRows().length} scanned · ${allRows().filter(x => x.verdict === 'WATCH').length} ready`;
-  if (!r) { $('anHead').innerHTML = '<b>No coin selected</b>'; $('rulesBox').innerHTML = ''; $('verdict').textContent = 'Add coins to your watchlist and press Scan now.'; $('anSvg').innerHTML = ''; $('apf').innerHTML = ''; return; }
+  if (!r) { $('anHead').innerHTML = '<b>No coin selected</b>'; $('rulesBox').innerHTML = ''; $('verdict').textContent = S.auto.on ? 'The bots are looking for coins. The first scan takes about a minute.' : 'Press Scan now or turn on Auto-scan.'; $('anSvg').innerHTML = ''; $('apf').innerHTML = ''; return; }
   const hl = r.floor === 'Hyperliquid', G = S.limits.gates;
   $('anHead').innerHTML = `<b>${esc(r.label)}</b>` + (hl
     ? [['bid', px(r.bid)], ['ask', px(r.ask)], ['bid depth', big(r.bid_depth)], ['ask depth', big(r.ask_depth)]]
@@ -480,7 +480,7 @@ function renderAnalysis() {
     r4_flow: `${n(r.sells) ?? '-'} sells / ${n(r.buys) ?? '-'} buys`, r5_loss_block: `${r.losses} losses on this coin`, r6_evidence: r.source ? esc(r.source.split('|')[0]) : 'no source'};
   $('rulesBox').innerHTML = hl ? '<li><span>i</span><span>Observation only<small>Order-book depth is not pool liquidity. No paper positions on this floor.</small></span></li>'
     : RULES.map(([k, t], i) => { const v = r.rules[k]; return `<li class="${v === 'PASS' ? 'ok' : v === 'MISSING' || !v ? 'miss' : 'no'}"><span>${v === 'PASS' ? '✓' : v === 'MISSING' || !v ? '?' : '✕'}</span><span>${i + 1} ${t}<small>${detail[k]}</small></span></li>`; }).join('');
-  $('verdict').innerHTML = `<b>${esc(r.verdict || 'not scanned')}</b> · ${esc(r.reason || '')}`;
+  $('verdict').innerHTML = `<b>${esc(r.verdict || 'not scanned')}</b> · ${esc(r.reason || '')}<br><small>found by ${esc(r.found_by || '')}</small>`;
   // approval form only for WATCH rows; keep typed values between polls
   const ap = $('apf');
   if (r.verdict !== 'WATCH') { formKey = null; ap.innerHTML = pos || hl ? '' : '<p class="note">A paper ticket can only be approved while all six checks pass (READY).</p>'; return; }
@@ -518,7 +518,7 @@ function renderHolds() {
     t.map(x => `<tr><td>${esc(x.ticket_id)} ${esc((allRows().find(r => r.token_id === x.token_id)?.label) || x.token_id.slice(0, 6))}</td><td>${esc(x.floor)}</td><td>${px(x.entry_fill)}</td><td>${(+x.units).toFixed(2)}</td><td>${x.exit_fill ? px(x.exit_fill) : '-'}</td><td>${x.total_costs ? money(+x.total_costs) : money(+x.entry_costs || 0)}</td><td class="${cls(+x.net_pnl)}">${x.net_pnl ? money(+x.net_pnl) : '-'}</td><td>${esc(x.status)}${x.exit_reason ? ' · ' + esc(x.exit_reason.split(' ')[0]) : ''}</td></tr>`).join('') + '</table>' : '';
 }
 const ACT = {TICKET: ['#7dffb0', 'PD'], EXIT: ['#9be7ff', 'EX'], GATE: ['#3ee08f', 'GT'], HALT: ['#ff3b4f', '!!'], UNRESOLVED: ['#ffd58a', '?'], GAP: ['#ffd58a', 'GP'],
-             WATCHLIST: ['#ffd58a', 'WL'], SESSION_START: ['#c9a6ff', 'CO'], SESSION_END: ['#c9a6ff', 'CO'], SESSION_STOP: ['#c9a6ff', 'CO']};
+             WATCHLIST: ['#ffd58a', 'WL'], SESSION_START: ['#c9a6ff', 'CO'], SESSION_END: ['#c9a6ff', 'CO'], SESSION_STOP: ['#c9a6ff', 'CO'], DISCOVERY: ['#9be7ff', 'SC']};
 function renderActivity() {
   const F = [['all', 'All'], ['tickets', 'Tickets'], ['ready', 'Ready'], ['warn', 'Warnings']];
   $('filt').innerHTML = F.map(([k, t]) => `<button data-af="${k}" aria-pressed="${actFilt === k}">${t}</button>`).join('');
@@ -553,7 +553,8 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('button, .ovc, a[data-f]'); if (!t) return;
   if (t.matches('.ovc')) { location.hash = encodeURIComponent(t.dataset.go); return; }
   if (t.matches('.row[data-key], .hc[data-key]')) { sel = t.dataset.key; formKey = null; render(); return; }
-  if (t.id === 'scanBtn') { await api('/api/scan', {}); return poll.now(); }
+  if (t.id === 'scanBtn') { await api('/api/discover', {}); return poll.now(); }
+  if (t.id === 'autoBtn') { await api('/api/auto', {on: !S.auto.on}); return poll.now(); }
   if (t.id === 'stepBtn') { await api('/api/step', {}); return poll.now(); }
   if (t.id === 'runBtn') { const m = +$('mins').value; if (m > 60 && !confirm(`Run a ${m}-minute session? Keep this app open and the computer awake.`)) return; await api('/api/session/start', {minutes: m}); return poll.now(); }
   if (t.id === 'stopBtn') { await api('/api/session/stop', {}); return poll.now(); }

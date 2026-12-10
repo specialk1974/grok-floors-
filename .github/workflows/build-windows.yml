@@ -24,6 +24,14 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
+      - name: Live data check (bots find coins, six checks)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python floors.py discover
+          Get-Content output/auto_watchlist.csv | Select-Object -First 30
+          python floors.py scan
+
       - name: Write build info
         shell: pwsh
         run: |

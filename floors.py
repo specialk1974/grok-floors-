@@ -574,11 +574,47 @@ class Desk:
     def note(self, kind: str, reason: str, **kw) -> None:
         self.log([{"utc": iso(self.clock()), "kind": kind, "reason": reason, **kw}])
 
-    # ---- scanning
-    def scan(self) -> tuple[list[dict], list[tuple[dict, dict]]]:
+    # ---- discovery
+    def maybe_discover(self, force: bool = False) -> dict | None:
+        """Let the floor bots find coins from public feeds (leads only)."""
+        import discovery
+        dcfg = dict(discovery.DEFAULTS, **(self.cfg.get("discovery") or {}))
+        if not dcfg["enabled"]:
+            return None
+        now = self.clock()
+        last = parse_utc(self.state.data.get("last_discovery"))
+        if not force and last and (now - last).total_seconds() < dcfg["refresh_minutes"] * 60:
+            return None
+        rows, counts = discovery.discover(self.collector.http, self.cfg)
+        self.state.data["last_discovery"] = iso(now)
+        path = self.out / "auto_watchlist.csv"
+        if not rows:
+            self.note("DISCOVERY", "no coins found this round (feeds unreachable?); keeping the previous list")
+            return counts
+        busy_keys = {p["key"] for p in self.state.data["positions"].values()}
+        busy_keys |= {key_of(a.get("chain", ""), a.get("token_id", "")) for a in read_csv(self.root / "approvals.csv")
+                      if a.get("approval_id") and a["approval_id"] not in self.state.data["approvals"]}
+        keep = [r for r in read_csv(path) if key_of(r["chain"], r["token_id"]) in busy_keys]
+        discovery.write_auto(path, rows, iso(now), keep)
+        self.note("DISCOVERY", "bots found " + ", ".join(f"{k} {v}" for k, v in counts.items()) +
+                  " coins (leads only; each must pass the six checks)")
+        return counts
+
+    def watch_items(self) -> list[WatchItem]:
         items, warnings = load_watchlist(self.root / "watchlist.csv")
         for w in warnings:
             self.note("WATCHLIST", w)
+        have = {i.key for i in items}
+        auto, _ = load_watchlist(self.out / "auto_watchlist.csv")
+        return items + [i for i in auto if i.key not in have]
+
+    # ---- scanning
+    def scan(self) -> tuple[list[dict], list[tuple[dict, dict]]]:
+        try:
+            self.maybe_discover()
+        except Exception as e:  # noqa: BLE001
+            self.note("DISCOVERY", f"discovery failed: {type(e).__name__}")
+        items = self.watch_items()
         snaps = self.collector.collect(items, self.state)
         now = self.clock()
         rows = []
@@ -975,6 +1011,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", default=str(ROOT / "config.json"))
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("check-data")
+    sub.add_parser("discover", help="let the floor bots find coins from public feeds now")
     sub.add_parser("scan")
     sub.add_parser("paper-step")
     r = sub.add_parser("run")
@@ -1001,10 +1038,14 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_approve(args, cfg)
 
     desk = Desk(cfg)
+    if args.cmd == "discover":
+        counts = desk.maybe_discover(force=True)
+        desk.state.save()
+        print(f"Discovery: {counts}. List in {out / 'auto_watchlist.csv'}")
+        return 0
     if args.cmd == "check-data":
-        items, warnings = load_watchlist(ROOT / "watchlist.csv")
-        for w in warnings:
-            print("WARN", w)
+        desk.maybe_discover()
+        items = desk.watch_items()
         snaps = desk.collector.collect(items, desk.state)
         desk.state.save()
         for s in snaps:

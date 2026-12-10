@@ -4,6 +4,19 @@ A local Python 3.11+ desk that watches four "floors" (Pump.fun, Robinhood, Fomo,
 
 **Paper only.** There are no trading APIs, no wallet keys and no order code. The HTTP client only talks to `api.dexscreener.com` (GET) and `api.hyperliquid.xyz/info` (POST `l2Book`), plus the optional Jev endpoint. Any URL containing `/exchange`, `/order`, `/trade` or `/swap` is refused before a connection is made.
 
+## The bots find coins by themselves
+
+With **Auto-scan on** (the default when the app opens) the floor bots look for coins every 15 minutes and re-check every coin every 5 minutes. Nothing needs typing in:
+
+| Floor | Where the bots look (public DEX Screener feeds) |
+|---|---|
+| Pump.fun | newest Solana token profiles and boosts whose mint ends in `pump`, plus PumpSwap pairs from search |
+| Robinhood | Robinhood Chain (`robinhood`) tokens from profiles, boosts and search |
+| FOMO | other trending/boosted Solana tokens, ranked by 1h price change x 1h volume |
+| Hyperliquid | BTC and ETH order books (observe only) |
+
+For each coin the bots pick its deepest pool, then the six checks run on fresh pair data. Found coins are leads only: promoted listings never count as evidence, and a paper fill still needs your approved setup. Up to 8 coins per floor (`config.json > discovery`). Coins you add to `watchlist.csv` are always scanned too, and coins with an open paper position stay on the list until closed. Command line: `py -3 floors.py discover`.
+
 ## Easiest: download the Windows app
 
 **[Download GrokFloorsDesk.exe](https://github.com/specialk1974/grok-floors-/releases/latest/download/GrokFloorsDesk.exe)** and double-click it. No Python or unzipping needed.
