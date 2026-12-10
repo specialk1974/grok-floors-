@@ -19,7 +19,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install build tools
-        run: python -m pip install --upgrade pip pyinstaller pytest
+        run: python -m pip install --upgrade pip pyinstaller pytest pywebview
 
       - name: Run tests
         run: python -m pytest -q
@@ -36,10 +36,10 @@ jobs:
         run: >
           pyinstaller --noconfirm --clean --onefile --windowed
           --name GrokFloorsDesk --icon assets/icon.ico
-          --add-data "assets;assets" --add-data "config.json;."
+          --add-data "assets;assets" --add-data "ui;ui" --add-data "config.json;."
           --add-data "watchlist.csv;." --add-data "approvals.csv;."
           --add-data "manual_snapshots.csv;."
-          --hidden-import _build_info
+          --hidden-import _build_info --collect-all webview
           desk_app.py
 
       - name: Smoke test the .exe
@@ -48,6 +48,20 @@ jobs:
           $p = Start-Process -FilePath .\dist\GrokFloorsDesk.exe -ArgumentList "--selftest" -Wait -PassThru
           Get-Content "$env:LOCALAPPDATA\GrokFloorsDesk\output\selftest.log"
           if ($p.ExitCode -ne 0) { throw "selftest failed with exit code $($p.ExitCode)" }
+
+      - name: Launch test (window must stay up, no error log)
+        shell: pwsh
+        run: |
+          $log = "$env:LOCALAPPDATA\GrokFloorsDesk\output\app_error.log"
+          if (Test-Path $log) { Remove-Item $log }
+          $p = Start-Process -FilePath .\dist\GrokFloorsDesk.exe -PassThru
+          Start-Sleep -Seconds 25
+          if (Test-Path $log) { Get-Content $log; throw "app wrote an error log" }
+          if ($p.HasExited) { throw "app exited early with code $($p.ExitCode)" }
+          $fb = "$env:LOCALAPPDATA\GrokFloorsDesk\output\window_fallback.log"
+          if (Test-Path $fb) { Write-Host "window fell back to browser:"; Get-Content $fb }
+          Get-Process GrokFloorsDesk -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
 
       - name: Publish release
         uses: softprops/action-gh-release@v2

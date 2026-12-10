@@ -11,12 +11,13 @@ A local Python 3.11+ desk that watches four "floors" (Pump.fun, Robinhood, Fomo,
 - Windows SmartScreen may say "Windows protected your PC" because the app isn't code-signed: click **More info > Run anyway**.
 - Pin it: while it's open, right-click its taskbar icon > **Pin to taskbar**. (Move the .exe out of Downloads first, e.g. to `Documents`, if you like.)
 - Your data (watchlist, approvals, settings, output) lives in `%LOCALAPPDATA%\GrokFloorsDesk`, so updates never touch it. The Watchlist / Settings / Output folder buttons open it.
-- The **Update** button checks GitHub Releases. Every push to `main` builds and tests a new .exe automatically (`.github/workflows/build-windows.yml`) and publishes it as the latest release; the app downloads it, verifies it and swaps itself, then restarts.
+- The screen uses the same look as GROKBOT Terminal: floor tabs, the desk-floor scene, scanner cards with six rule lights, desk balance, gate analysis with an approval form, paper positions and activity. Use **Scan** for fresh quotes, **Step** to also process exits and approvals, and **Start session** for 15 min / 1 h / 7.5 h runs. The gear button opens your files, the rules, updates and the engine log.
+- The **Update** button (version pill, top right) checks GitHub Releases. Every push to `main` builds and tests a new .exe automatically (`.github/workflows/build-windows.yml`) and publishes it as the latest release; the app downloads it, verifies it and swaps itself, then restarts.
 
 ## Desktop app from source (Windows)
 
 1. Download the project: on GitHub press **Code > Download ZIP** and unzip it somewhere permanent, e.g. `Documents\grok-floors`. (Or `git clone` it.)
-2. Double-click **`install.bat`**. It checks Python 3.11+ (with tkinter), creates **Grok Floors Desk** shortcuts in the Start Menu and on the Desktop with the app icon, and opens the app.
+2. Double-click **`install.bat`**. It checks Python 3.11+, installs the window component, creates **Grok Floors Desk** shortcuts in the Start Menu and on the Desktop with the app icon, and opens the app.
 3. Pin it: open Start, find **Grok Floors Desk**, right-click > **Pin to taskbar** (Windows 11: Start > All apps > right-click > More > Pin to taskbar). After that it opens from the taskbar like any other program, no terminal needed.
 
 The window has buttons for everything the CLI does: Check data, Scan, Paper step, Approve setup (select a green WATCH row first), Start/Stop session with a minutes box, Report, and quick links to the watchlist, settings and output folder. Tabs show the floors table, paper tickets and the activity log.
@@ -39,7 +40,9 @@ You can also update from a terminal: `py -3 updater.py`.
 | File | What it is |
 |---|---|
 | `floors.py` | The whole desk: data collection, six gates, paper desk, CLI, report |
-| `desk_app.py` | The desktop window (Tkinter, standard library) |
+| `desk_app.py` | App launcher: starts the engine and opens the window (pywebview, else Edge/Chrome app window) |
+| `server.py` | Local engine API on 127.0.0.1 with a per-launch token |
+| `ui/index.html` | The GROKBOT-style screen |
 | `updater.py` | Self-update from GitHub, keeps your data, backs up and rolls back |
 | `install.bat` / `install.ps1` | Creates the Start Menu + Desktop shortcuts with the icon |
 | `assets/icon.ico`, `assets/icon.png` | App icon |
@@ -47,7 +50,7 @@ You can also update from a terminal: `py -3 updater.py`.
 | `watchlist.csv` | `floor,chain,token_id,pair_id,label` (ships with Hyperliquid BTC/ETH only) |
 | `approvals.csv` | Human-reviewed setups. Without a valid row here, nothing is ever filled |
 | `manual_snapshots.csv` | Verified manual observations for pools the API doesn't cover |
-| `tests/` | 61 synthetic-fixture tests (no network), incl. updater safety tests |
+| `tests/` | 73 synthetic-fixture tests (no network): engine, updater, local API |
 | `output/` | `snapshots.csv`, `decisions.csv`, `trades.csv`, `equity.csv`, `state.json`, `raw/*.jsonl`, `report.html` |
 
 ## Setup (Windows PowerShell)

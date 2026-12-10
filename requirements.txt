@@ -1,2 +1,4 @@
-# floors.py itself uses only the Python 3.11+ standard library.
+# floors.py and the engine use only the Python 3.11+ standard library.
 pytest>=8.0
+# Native app window on Windows (optional; falls back to an Edge/Chrome app window)
+pywebview>=5.0; sys_platform == "win32"

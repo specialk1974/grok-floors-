@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GROKBOT Floors</title>
+<link rel="icon" href="/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Visual language taken from GROKBOT Terminal (terminal 1) */
+
+/* VOICE work, a live trading desk at night: dense, glowing, playful bots
+   IDEA the isometric office floor from the video, one room per trading platform
+   PICTURE the desk floor scene: main screen chart, desks with bots, rack of rule lights
+   COLOUR near-black ground, panel charcoal, neon red edges, green for gains
+   TYPE Outfit 800 for figures and names + Inter for text
+   LAYOUT laptop: floor 2/3 left, balance and analysis right, holdings and activity below; phone: one column */
+:root{color-scheme:dark;--bg:#0b0c0f;--pan:#14151a;--pan2:#1b1c23;--line:#2a2b34;--red:#ff3b4f;--redd:#5c1823;--grn:#3ee08f;--ink:#f2f2f5;--mute:#9b9ca8;--acc:#ff3b4f}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:15px/1.45 Inter,'Segoe UI',system-ui,sans-serif;overflow-x:clip;padding:12px max(12px,env(safe-area-inset-left,0px)) 24px}
+h1,h2,h3,.num{font-family:Outfit,'Segoe UI',system-ui,sans-serif;margin:0}
+svg text{font-family:Outfit,'Segoe UI',system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:10px}
+.logo{display:flex;align-items:center;gap:8px;font:800 22px Outfit,sans-serif;letter-spacing:-.01em}
+.logo svg{width:28px;height:28px}
+.mains{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.mains b{color:var(--ink)}.up{color:var(--grn)}.dn{color:var(--red)}
+.team{display:flex;gap:4px;margin-left:auto}
+.team span{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:700 12px Outfit;border:2px solid var(--line);background:var(--pan2)}
+.ver{background:var(--pan2);border:1px solid var(--line);border-radius:99px;padding:3px 10px;font:700 12px Outfit;color:var(--mute);min-height:28px}
+.ver.new{border-color:var(--grn);color:var(--grn)}
+.upd{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#0f1014;border:1px solid var(--line);border-radius:12px;padding:12px}
+.upd b{font:800 20px Outfit}
+.health{display:flex;gap:4px;align-items:center}.health i{width:8px;height:8px;border-radius:50%;background:#555;display:inline-block}.health i.ok{background:var(--grn)}.health i.bad{background:var(--red)}
+.badge{font-style:normal;font:700 11px Outfit;background:var(--pan2);border:1px solid var(--line);border-radius:99px;padding:0 6px;color:var(--mute)}
+.badge.hot{background:var(--grn);color:#062;border-color:var(--grn)}
+.srch{font-size:16px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:#0f1014;color:var(--ink);min-height:38px;width:min(220px,100%)}
+.star{cursor:pointer;color:#666;font-size:14px;line-height:1;padding:2px}.star.on{color:#ffd166}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden}.seg button{border:0;background:transparent;color:var(--mute);font-size:12px;padding:3px 10px;min-height:28px}.seg button[aria-pressed=true]{background:var(--pan2);color:var(--ink)}
+.mini{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.mini input,.mini select{font-size:16px;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:#0f1014;color:var(--ink);min-height:36px}
+.mini .btn{min-height:36px;padding:0 10px;font-size:13px}
+.ask{margin-top:8px;font-size:13px;color:var(--ink);background:#0f1014;border:1px solid var(--line);border-radius:10px;padding:8px 10px;white-space:pre-wrap}
+.ov{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ovc{background:var(--pan2);border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer}
+.ovc:hover{border-color:var(--acc)}
+.ovc h3{display:flex;align-items:center;gap:8px;font-size:16px;margin:0 0 6px}.ovc h3 svg{width:24px;height:24px}
+.ovc table{font-size:12.5px}
+.hc{cursor:pointer}
+@media(max-width:700px){.ov{grid-template-columns:minmax(0,1fr)}}
+.pill{background:var(--red);color:#fff;font:700 12px Outfit;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.mode{font-size:12px;color:var(--mute);white-space:nowrap}
+.nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center}
+.nav a{display:flex;align-items:center;gap:8px;padding:8px 12px;min-height:44px;border-radius:12px;background:var(--pan);border:1px solid var(--line);color:var(--mute);text-decoration:none;font-weight:600;font-size:14px}
+.nav a svg{width:22px;height:22px;border-radius:6px}
+.nav a[aria-current=page]{color:var(--ink);border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset,0 0 18px -6px var(--acc)}
+.nav .sp{flex:1}
+.btn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--pan2);font-weight:600;font-size:14px}
+.btn.on{border-color:var(--grn);color:var(--grn)}
+.btn.hot{background:var(--red);border-color:var(--red);color:#fff}
+.grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:10px}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.ch{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.ch h2{font-size:16px;font-weight:700}.ch small{color:var(--mute);font-size:13px}
+.floor{display:flex;flex-direction:column;gap:10px}
+.floor .ch{margin:0}
+.side{display:flex;flex-direction:column;gap:10px}
+.scene{position:relative;border-radius:12px;overflow:hidden;background:#101116;aspect-ratio:1000/520}
+.scene svg{position:absolute;inset:0;width:100%;height:100%}
+.scan{display:flex;flex-direction:column;gap:6px}
+#scanList{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.scan h3{font-size:13px;color:var(--mute);font-weight:600;display:flex;justify-content:space-between}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;padding:7px 9px;border-radius:10px;background:var(--pan2);border:1px solid transparent;text-align:left;width:100%}
+.row:hover,.row.sel{border-color:var(--acc)}
+.row b{font:700 14px Outfit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .st{font:700 11px Outfit;padding:1px 7px;border-radius:99px;align-self:center;white-space:nowrap}
+.st.buy{background:var(--grn);color:#062}.st.held{background:#2d6cdf;color:#fff}.st.pass{background:#2a3b2f;color:var(--grn)}.st.drop{background:var(--redd);color:#ffb3bd}.st.cool{background:#3a3320;color:#ffd58a}.st.out{background:#333;color:#aaa}
+.dots{display:flex;gap:3px;align-items:center;font-size:12px;color:var(--mute)}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--red)}.dots i.ok{background:var(--grn)}.dots i.wait{background:#555}
+.stats{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.bal .num{font-size:clamp(34px,4.4vw,52px);font-weight:800;line-height:1.05;letter-spacing:-.02em;white-space:nowrap}
+.bal .chg{font-weight:600;font-size:14px;white-space:nowrap}
+.fig{position:relative}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.eq{height:90px;margin-top:6px}
+.an .head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.an .head b{font:800 18px Outfit;margin-right:auto}
+.chip{background:var(--pan2);border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:12px;white-space:nowrap}
+.chip em{font-style:normal;color:var(--mute);margin-right:4px}
+.anwrap{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:8px}
+.ac{height:210px}
+.rules{list-style:none;margin:0;padding:8px;background:#0f1014;border:1px solid var(--line);border-radius:10px;font-size:12.5px;display:flex;flex-direction:column;gap:4px}
+.rules li{display:flex;gap:6px;align-items:flex-start}
+.rules li span:first-child{font:700 12px Outfit;width:16px;flex:none}
+.rules li.ok span:first-child{color:var(--grn)}.rules li.no span:first-child{color:var(--red)}
+.rules small{display:block;color:var(--mute);font-size:11.5px}
+.verdict{margin-top:6px;font-size:13px;color:var(--mute)}.verdict b{color:var(--ink)}
+.bottom{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:10px;margin-top:10px}
+.holds{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.hc{background:var(--pan2);border:1px solid var(--line);border-radius:12px;padding:9px;display:flex;flex-direction:column;gap:4px;min-height:170px}
+.hc.best{border-color:var(--acc);box-shadow:0 0 16px -6px var(--acc)}
+.hc .t{display:flex;gap:6px;align-items:center}
+.hc .t i{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;font:800 11px Outfit;font-style:normal;color:#111}
+.hc .t b{font:800 15px Outfit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hc small{color:var(--mute);font-size:11.5px;line-height:1.3}
+.hc .sp{height:44px}
+.hc .v{font:800 18px Outfit;white-space:nowrap}
+.hc .pl{font:700 12px Outfit;align-self:flex-start;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.pl.up{background:#163b29}.pl.dn{background:var(--redd);color:#ffb3bd}
+.hc .x{margin-top:auto;font-size:12px;min-height:32px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--mute)}
+.hc.empty{justify-content:center;align-items:center;text-align:center;color:var(--mute);font-size:13px;border-style:dashed}
+.filt{display:flex;gap:4px;flex-wrap:wrap}
+.filt button{border:1px solid var(--line);background:transparent;border-radius:99px;padding:2px 10px;font-size:12px;min-height:30px;color:var(--mute)}
+.filt button[aria-pressed=true]{color:var(--ink);border-color:var(--acc)}
+.act{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:250px;overflow:auto}
+.act li{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.act li i{width:24px;height:24px;border-radius:50%;flex:none;display:grid;place-items:center;font:800 11px Outfit;font-style:normal;color:#111}
+.act li small{display:block;color:var(--mute);font-size:12px}
+.act li div{flex:1}.act time{flex:none;margin-left:auto;color:var(--mute);font-size:11.5px;white-space:nowrap}
+.banner{margin:0 0 10px;padding:10px 14px;border-radius:12px;background:var(--redd);color:#ffd5da;font-size:14px}
+.note{color:var(--mute);font-size:12.5px;margin-top:10px}
+.drawer{position:fixed;inset:0;background:#000a;display:none;z-index:9;padding:16px;overflow:auto}
+.drawer.open{display:block}
+.dbox{max-width:760px;margin:0 auto;background:var(--pan);border:1px solid var(--line);border-radius:16px;padding:18px}
+.dbox h2{font-size:22px;margin-bottom:6px}.dbox h3{font-size:16px;margin:16px 0 6px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.form input{font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:#0f1014;color:var(--ink);min-height:44px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+.lessons{font-size:13px;margin:0;padding-left:18px;color:var(--mute)}
+.lessons b{color:var(--ink)}
+@media(max-width:1100px){.holds{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}}
+@media(max-width:900px){.grid,.bottom{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){#scanList{grid-template-columns:repeat(2,minmax(0,1fr))}.anwrap{grid-template-columns:minmax(0,1fr)}.team{display:none}.nav a span{display:none}}
+
+/* ---- terminal 2 additions ---- */
+.nav .btn{min-height:44px}
+.nav a{padding:8px 10px}
+#setBtn{font-size:18px;padding:0 12px}.nav .badge{font-size:10.5px}
+.nav select{font:600 14px Inter,'Segoe UI',sans-serif;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--pan2);color:var(--ink);padding:0 10px}
+.btn[disabled]{opacity:.5;cursor:wait}
+.st{font:700 11px Outfit,'Segoe UI',sans-serif;padding:1px 7px;border-radius:99px;white-space:nowrap;display:inline-block}
+.st.watch{background:var(--grn);color:#062}.st.obs{background:#2d6cdf;color:#fff}.st.nodata{background:#2a2b34;color:var(--mute)}
+.dots i.miss{background:#555}
+.rules li.miss span:first-child{color:#ffd58a}
+.apf{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.apf h3{font-size:14px;margin:0 0 6px;display:flex;justify-content:space-between}
+.apf .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.apf label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute)}
+.apf input[type=number],.apf input[type=text]{font-size:15px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:#0f1014;color:var(--ink);min-height:36px;width:100%}
+.apf .chk{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:12.5px}
+.apf .row2{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.msg{font-size:12.5px;margin-top:6px;color:var(--mute)}.msg.ok{color:var(--grn)}.msg.bad{color:#ffb3bd}
+.busy{font-size:12px;color:#ffd58a;white-space:nowrap}
+.ovc .rej{font-size:12px;color:var(--mute);margin-top:6px}
+.log{font:12px/1.4 Consolas,monospace;background:#0f1014;border:1px solid var(--line);border-radius:10px;padding:8px;max-height:260px;overflow:auto;white-space:pre-wrap;color:#cfd0d8}
+.dbox .btn{margin:0 6px 6px 0}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px}
+.journal{margin-top:10px}
+.journal td.up{color:var(--grn)}.journal td.dn{color:var(--red)}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.bob{animation:bob 2.6s ease-in-out infinite}
+.empty-floor{padding:22px;text-align:center;color:var(--mute);font-size:14px;border:1px dashed var(--line);border-radius:12px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo"><svg viewBox="0 0 32 32"><path d="M6 28V14a10 10 0 0 1 20 0v14l-3.3-2.5L19.4 28l-3.4-2.5L12.6 28l-3.3-2.5z" fill="#fff"/><circle cx="12.5" cy="14" r="2.2" fill="#111"/><circle cx="19.5" cy="14" r="2.2" fill="#111"/></svg>GROKBOT <svg viewBox="0 0 32 32" style="width:20px;height:20px"><circle cx="16" cy="16" r="13" fill="none" stroke="#ff3b4f" stroke-width="3"/><circle cx="16" cy="16" r="5" fill="#ff3b4f"/></svg><span style="font:700 13px Outfit;color:var(--mute);margin-left:2px">FLOORS</span></div>
+  <div class="mains">main screen: <b id="mainSym">-</b> <span id="mainChg"></span></div>
+  <div class="team" id="team" aria-label="Desk team"></div>
+  <span class="busy" id="busy"></span>
+  <button class="ver" id="verBtn" title="Updates">v-</button><span class="pill">PAPER</span><span class="mode" id="mode">Live public data · paper only</span><span class="health" id="health" title="Data health per floor"></span>
+</header>
+<p class="banner" id="banner" hidden></p>
+<nav class="nav" id="nav" aria-label="Trading floors"></nav>
+<main class="grid">
+  <section class="card floor" id="ovCard" hidden>
+    <div class="ch"><h2>All floors</h2><small>live view of every floor · click one to open it</small></div>
+    <div class="ov" id="ov"></div>
+    <p class="note">A floor is a research label, not a wallet. One shared $150 paper balance. WATCH is not an entry: a paper fill needs your approved setup and a later quote that meets it.</p>
+  </section>
+  <section class="card floor" id="floorCard">
+    <div class="ch"><h2>Desk floor</h2><small id="roomLbl"></small></div>
+    <div class="scene" id="scene"></div>
+    <div class="scan"><h3><span>Scanner</span><span style="display:flex;gap:8px;align-items:center"><input class="srch" id="srch" type="search" placeholder="Search coins" aria-label="Search coins"><span id="scanN"></span></span></h3>
+      <div id="scanList"></div>
+    </div>
+  </section>
+  <div class="side">
+    <section class="card bal">
+      <div class="ch"><small id="balLbl">Desk balance</small><small id="cashLbl"></small></div>
+      <div class="num" id="balNum">$0.00</div>
+      <div class="chg" id="balChg"></div>
+      <div class="stats" id="stats"></div>
+      <div class="fig eq"><svg id="eqSvg"></svg></div>
+      <div class="seg" id="eqRange" style="margin-top:6px"><button data-r="live">Live</button><button data-r="1h">1h</button><button data-r="24h">24h</button><button data-r="all">All</button></div>
+    </section>
+    <section class="card an">
+      <div class="ch"><h2>Gate analysis</h2><small id="anN"></small></div>
+      <div class="head" id="anHead"></div>
+      <div class="anwrap">
+        <div class="fig ac"><svg id="anSvg"></svg></div>
+        <div><ol class="rules" id="rulesBox"></ol><div class="verdict" id="verdict"></div></div>
+      </div>
+      <div id="apf"></div>
+    </section>
+  </div>
+</main>
+<section class="bottom">
+  <div class="card">
+    <div class="ch"><h2>Paper positions</h2><small id="coreLbl"></small></div>
+    <div class="holds" id="holds"></div>
+    <div class="journal scroll" id="journal"></div>
+  </div>
+  <div class="card">
+    <div class="ch"><h2>Activity</h2><div class="filt" id="filt"></div></div>
+    <ul class="act" id="act"></ul>
+  </div>
+</section>
+<p class="note">Educational paper trading only. No orders are ever sent and no wallet is connected. Fees and slippage on thin pools can be far higher than modeled.</p>
+
+<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Settings">
+  <div class="dbox">
+    <div class="ch"><h2>Settings</h2><button class="btn" id="closeDrawer">Close</button></div>
+    <h3>Your files</h3>
+    <div><button class="btn" data-open="watchlist">Edit watchlist</button><button class="btn" data-open="settings">Edit settings</button><button class="btn" data-open="manual">Manual snapshots</button><button class="btn" data-open="output">Output folder</button><button class="btn" data-open="report">Open report</button></div>
+    <p class="note">Watchlist rows: floor, chain, token contract, pair address, label. Identify coins by chain and contract, never by ticker. Save the file, then press Scan now.</p>
+    <h3>Risk and rules</h3>
+    <div class="kv" id="limits"></div>
+    <h3>Updates</h3>
+    <div id="updBox" class="upd"></div>
+    <h3>Engine log</h3>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const TOKEN = '__DESK_TOKEN__';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const GLYPH = {
+  'Pump.fun': c => `<rect width="40" height="40" rx="9" fill="${c}"/><g transform="rotate(-40 20 20)"><rect x="8" y="14" width="24" height="12" rx="6" fill="#fff"/><path d="M20 14h6a6 6 0 0 1 0 12h-6z" fill="#1f8a4c"/></g>`,
+  'Robinhood': c => `<rect width="40" height="40" rx="9" fill="${c}"/><path d="M12 31c3-9 8-16 17-21-3 6-5 10-10 13l-3 8z" fill="#111"/><path d="M17 23l-5-2 3-3z" fill="#111"/>`,
+  'Fomo': c => `<rect width="40" height="40" rx="9" fill="${c}"/><path d="M21 6c2 6 9 9 9 17a10 10 0 0 1-20 0c0-4 2-7 4-9 0 4 2 6 4 6-1-6 1-10 3-14z" fill="#fff"/><circle cx="20" cy="26" r="4" fill="${c}"/>`,
+  'Hyperliquid': c => `<rect width="40" height="40" rx="9" fill="${c}"/><path d="M6 24c5-10 9-10 14 0s9 10 14 0" stroke="#0b2b26" stroke-width="5" fill="none" stroke-linecap="round"/>`
+};
+const FLOORS = {
+  'Pump.fun':    {name: 'Pump.fun',    title: 'THE PUMP.FUN FLOOR',    room: 1, color: '#46d483', what: 'newly launched Solana tokens'},
+  'Robinhood':   {name: 'Robinhood',   title: 'THE ROBINHOOD FLOOR',   room: 2, color: '#c8f53a', what: 'Robinhood Chain tokens'},
+  'Fomo':        {name: 'FOMO',        title: 'THE FOMO FLOOR',        room: 3, color: '#3d7bff', what: 'trending tokens, verified on-chain'},
+  'Hyperliquid': {name: 'Hyperliquid', title: 'THE HYPERLIQUID FLOOR', room: 4, color: '#5fe3c8', what: 'BTC and ETH books, observe only'}
+};
+const FK = Object.keys(FLOORS);
+const TEAM = [{k: 'SC', n: 'Scanner', c: '#9be7ff'}, {k: 'GT', n: 'Gatekeeper', c: '#ff8fb1'}, {k: 'CO', n: 'Coordinator', c: '#c9a6ff'},
+              {k: 'PD', n: 'Paper desk', c: '#7dffb0'}, {k: 'JV', n: 'Jev reviewer', c: '#ffd166'}];
+const RULES = [
+  ['r1_liquidity', 'liq >= $40K'], ['r2_volume', 'vol 1h > $50K'], ['r3_no_chase', '5m rise < +10%'],
+  ['r4_flow', 'sells < 2x buys'], ['r5_loss_block', '2 losses = out'], ['r6_evidence', 'not off a post']];
+const glyph = (f, c) => (GLYPH[f] || GLYPH['Fomo'])(c || FLOORS[f]?.color || '#888');
+const n = v => (v === null || v === undefined || v === '' || isNaN(+v)) ? null : +v;
+const money = v => (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const big = v => n(v) === null ? '-' : '$' + (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(0) + 'K' : (+v).toFixed(0));
+const px = v => { v = n(v); if (v === null) return '-'; const a = Math.abs(v); return '$' + (a >= 1000 ? v.toLocaleString('en-US', {maximumFractionDigits: 2}) : a >= 1 ? v.toFixed(4) : a >= .01 ? v.toFixed(5) : v.toPrecision(3)); };
+const pct = v => n(v) === null ? '-' : (v > 0 ? '+' : '') + (+v).toFixed(v !== 0 && Math.abs(v) < 1 ? 2 : 1) + '%';
+const cls = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
+const ago = t => { if (!t) return '-'; const s = (Date.now() - Date.parse(t)) / 1000; return s < 90 ? Math.max(0, s | 0) + 's ago' : s < 5400 ? (s / 60 | 0) + 'm ago' : (s / 3600).toFixed(1) + 'h ago'; };
+const hhmm = t => t ? new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false}) : '';
+
+let S = null, view = location.hash.slice(1) ? decodeURIComponent(location.hash.slice(1)) : 'overview', sel = null, search = '', eqRange = 'all', actFilt = 'all', builtFloor = null, formKey = null;
+
+async function api(path, body) {
+  const r = await fetch(path, {method: body === undefined ? 'GET' : 'POST', headers: {'X-Desk-Token': TOKEN, 'Content-Type': 'application/json'}, body: body === undefined ? undefined : JSON.stringify(body)});
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok && body !== undefined) toast(j.message || j.error || ('Error ' + r.status));
+  return j;
+}
+function toast(t) { const b = $('banner'); b.textContent = t; b.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { b.hidden = true; }, 7000); }
+
+async function poll() {
+  try { S = await api('/api/state'); if (S && S.desk) render(); }
+  catch (e) { $('busy').textContent = 'engine not reachable'; }
+  setTimeout(poll, S && (S.busy || S.session.running) ? 1500 : 3000);
+}
+
+const allRows = () => FK.flatMap(f => S.floors[f] || []);
+const rowsOf = f => S.floors[f] || [];
+const focusOf = f => { const rs = rowsOf(f); return rs.find(r => r.key === sel) || rs.find(r => r.verdict === 'WATCH') || rs.find(r => r.status === 'OK') || rs[0]; };
+const stBadge = r => r.verdict === 'WATCH' ? '<span class="st watch">READY</span>' : r.verdict === 'OBSERVE' ? '<span class="st obs">OBSERVE</span>' : r.status !== 'OK' ? `<span class="st nodata">${esc(r.status || 'NO DATA')}</span>` : '<span class="st drop">DROPPED</span>';
+const dots = r => r.verdict === 'OBSERVE' ? '' : RULES.map(([k]) => `<i class="${r.rules[k] === 'PASS' ? 'ok' : r.rules[k] === 'MISSING' || !r.rules[k] ? 'miss' : ''}"></i>`).join('');
+
+function lineSVG(v, x, y, w, h, col, fill) {
+  if (!v || v.length < 2) return '';
+  const hi = Math.max(...v), lo = Math.min(...v), pts = v.map((p, i) => [x + i / (v.length - 1) * w, y + (hi - p) / (hi - lo || 1) * h]);
+  const d = 'M' + pts.map(p => p.map(q => q.toFixed(1)).join(',')).join('L');
+  return (fill ? `<path d="${d}L${x + w},${y + h}L${x},${y + h}Z" fill="${col}" opacity=".12"/>` : '') + `<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`;
+}
+function ghost(i, col, x, y) {
+  return `<g transform="translate(${x} ${y})"><g class="bob" style="animation-delay:${(i * .45).toFixed(2)}s"><ellipse cx="0" cy="30" rx="16" ry="4" fill="#000" opacity=".4"/><path d="M-14 22V2a14 14 0 0 1 28 0v20l-5-4-4.5 4-4.5-4-4.5 4-4.5-4z" fill="${col}"/><path d="M-14 2a14 14 0 0 1 14-14v34l-4.5-4-4.5 4-5-4z" fill="#000" opacity=".08"/><circle cx="-5" cy="2" r="2.6" fill="#111"/><circle cx="5" cy="2" r="2.6" fill="#111"/><g id="bub${i}"></g></g></g>`;
+}
+function plant(x, y, s = 1) {
+  return `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-10 0h20l-3 14h-14z" fill="#3a2e2a"/><path d="M0 0c-14-6-20-18-16-26 6 4 12 12 16 26zM0 0c2-14 8-26 16-28 2 10-6 22-16 28zM0 0c-4-12-2-26 4-32 4 10 2 22-4 32z" fill="#3fbf6a"/><path d="M0 0c2-14 8-26 16-28 2 10-6 22-16 28z" fill="#2c8f4f"/></g>`;
+}
+const DESKS = [[250, 300], [420, 300], [590, 300], [250, 405], [420, 405], [590, 405]];
+const CREW_AT = [[150, 330], [330, 262], [700, 300], [560, 500], [760, 470]];
+function sceneSVG(f) {
+  const F = FLOORS[f], c = F.color;
+  return `<svg viewBox="0 0 1000 520" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${F.title} desk floor">
+  <defs><linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17181e"/><stop offset="1" stop-color="#121318"/></linearGradient>
+  <linearGradient id="flr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1c22"/><stop offset="1" stop-color="#141519"/></linearGradient></defs>
+  <rect width="1000" height="270" fill="url(#wall)"/><rect y="270" width="1000" height="250" fill="url(#flr)"/>
+  ${Array.from({length: 9}, (_, i) => `<line x1="${i * 125}" y1="270" x2="${500 + (i * 125 - 500) * 1.6}" y2="520" stroke="#ffffff08"/>`).join('')}
+  <line x1="0" y1="270" x2="1000" y2="270" stroke="#2a2b34"/>
+  <g transform="translate(36 30)"><rect x="-5" y="-5" width="110" height="110" rx="20" fill="none" stroke="${c}" stroke-width="8" opacity=".22"/><rect width="100" height="100" rx="16" fill="#0f1014" stroke="${c}" stroke-width="3"/><g transform="translate(22 18) scale(1.4)">${glyph(f, c)}</g>
+  <text x="50" y="126" fill="#fff" font-family="Outfit" font-weight="800" font-size="12" text-anchor="middle">${F.title.replace(' FLOOR', '')}</text><text x="50" y="140" fill="#fff" font-family="Outfit" font-weight="800" font-size="12" text-anchor="middle">FLOOR</text></g>
+  ${[172, 712].map(x => `<g transform="translate(${x} 60)"><line x1="18" y1="-30" x2="18" y2="0" stroke="#444"/><path d="M0 0h36v70l-18 14-18-14z" fill="#0f1014" stroke="${c}" stroke-width="2"/><g transform="translate(7 18) scale(.55)">${glyph(f, c)}</g></g>`).join('')}
+  <text id="tape" x="455" y="20" fill="#9b9ca8" font-size="11" font-family="Inter" text-anchor="middle"></text>
+  <rect x="226" y="30" width="460" height="200" rx="10" fill="none" stroke="#ff3b4f" stroke-width="16" opacity=".14"/><rect x="226" y="30" width="460" height="200" rx="9" fill="none" stroke="#ff3b4f" stroke-width="8" opacity=".22"/>
+  <rect x="226" y="30" width="460" height="200" rx="8" fill="#0d0e12" stroke="#ff3b4f" stroke-width="3"/>
+  <text id="scrSym" x="240" y="50" fill="#fff" font-family="Outfit" font-weight="700" font-size="13"></text><text id="scrPx" x="672" y="50" fill="#9b9ca8" font-size="12" text-anchor="end" font-family="Inter"></text>
+  <g id="scrChart"></g>
+  <rect x="356" y="240" width="200" height="20" rx="4" fill="#0f1014" stroke="#2a2b34"/><text id="scrCap" x="456" y="254" fill="#fff" font-size="10.5" font-family="Outfit" font-weight="700" text-anchor="middle"></text>
+  <g transform="translate(745 70)"><rect width="84" height="42" rx="6" fill="#0f1014" stroke="#ff3b4f" stroke-width="2"/><text id="clk" x="42" y="28" fill="#fff" font-family="Outfit" font-weight="800" font-size="20" text-anchor="middle"></text><text x="42" y="58" fill="#9b9ca8" font-size="10" text-anchor="middle" font-family="Inter">LOCAL TIME</text></g>
+  <g transform="translate(845 36)"><rect width="140" height="96" rx="6" fill="#0f1014" stroke="#ff3b4f" stroke-width="2"/><g id="board"></g></g>
+  <g transform="translate(18 300)"><rect width="88" height="120" rx="6" fill="#0f1014" stroke="#ff3b4f" stroke-width="2"/><g id="sideChart"></g><rect x="30" y="120" width="28" height="30" fill="#24252c"/></g>
+  ${DESKS.map(([x, y], i) => `<g transform="translate(${x} ${y})"><rect x="-6" y="58" width="132" height="14" rx="3" fill="#2b2c33"/><rect x="0" y="72" width="8" height="18" fill="#222"/><rect x="112" y="72" width="8" height="18" fill="#222"/>
+    <rect x="10" y="0" width="100" height="54" rx="4" fill="#0d0e12" stroke="#ff3b4f" stroke-width="2"/><rect x="55" y="54" width="10" height="6" fill="#333"/><g id="mon${i}"></g></g>`).join('')}
+  <g transform="translate(790 250)"><path d="M0 50c0-30 10-48 16-56 6 8 16 26 16 56z" fill="#e8e8ee"/><path d="M16-6c6 8 16 26 16 56H16z" fill="#c4c4cc"/><circle cx="16" cy="22" r="6" fill="#ff3b4f"/><path d="M0 40l-10 16h12zM32 40l10 16H30z" fill="#ff3b4f"/><rect x="-14" y="64" width="62" height="16" rx="3" fill="#0f1014" stroke="#2a2b34"/><text x="17" y="75" fill="#fff" font-size="8.5" font-family="Outfit" font-weight="700" text-anchor="middle">TOP SIGNAL</text></g>
+  <g transform="translate(790 390)"><ellipse cx="16" cy="10" rx="30" ry="14" fill="#d8d8de" transform="rotate(-25 16 10)"/><ellipse cx="16" cy="10" rx="20" ry="8" fill="#b8b8c0" transform="rotate(-25 16 10)"/><line x1="16" y1="10" x2="34" y2="-8" stroke="#aaa" stroke-width="2"/><circle cx="34" cy="-8" r="3" fill="#ff3b4f"/><rect x="10" y="20" width="12" height="20" fill="#3a3b42"/><rect x="-14" y="46" width="62" height="16" rx="3" fill="#0f1014" stroke="#2a2b34"/><text x="17" y="57" fill="#fff" font-size="8.5" font-family="Outfit" font-weight="700" text-anchor="middle">GATE RADAR</text></g>
+  <g transform="translate(890 250)"><rect width="90" height="210" rx="6" fill="#16171c" stroke="#2a2b34"/><g id="rack"></g></g>
+  ${plant(130, 250, 1.1)}${plant(700, 250, 1)}${plant(150, 490, .9)}${plant(720, 490, .9)}${plant(860, 480, 1.1)}
+  <g transform="translate(830 205)"><rect width="140" height="22" rx="11" fill="${c}"/><text x="70" y="15" fill="#111" font-family="Outfit" font-weight="800" font-size="11" text-anchor="middle">ROOM ${F.room}/4 · ${F.name.toUpperCase()}</text></g>
+  ${TEAM.map((t, i) => ghost(i, t.c, CREW_AT[i][0], CREW_AT[i][1])).join('')}
+  </svg>`;
+}
+function bubble(i, t) {
+  const b = document.getElementById('bub' + i); if (!b) return;
+  if (b.dataset.t === t) return; b.dataset.t = t; const w = 16 + t.length * 5.6;
+  b.innerHTML = t ? `<rect x="${-w / 2}" y="-46" width="${w}" height="20" rx="7" fill="#fff"/><path d="M-5 -26.5l5 7 5-7z" fill="#fff"/><text y="-32" text-anchor="middle" font-size="10.5" font-family="Inter" fill="#111">${esc(t)}</text>` : '';
+}
+
+// ------------------------------------------------------------------ render
+function render() {
+  renderTop(); renderNav();
+  const ov = view === 'overview' || !FLOORS[view];
+  $('ovCard').hidden = !ov; $('floorCard').hidden = ov;
+  if (ov) renderOverview(); else renderFloor(view);
+  renderBalance(); renderAnalysis(); renderHolds(); renderActivity(); renderDrawer();
+}
+function renderTop() {
+  const watch = allRows().filter(r => r.verdict === 'WATCH').sort((a, b) => (+a.rank || 99) - (+b.rank || 99))[0];
+  const main = watch || allRows().find(r => r.status === 'OK');
+  $('mainSym').textContent = main ? main.label : 'no data yet';
+  $('mainChg').innerHTML = main && n(main.m5) !== null ? `<span class="${cls(main.m5)}">${pct(main.m5)} 5m</span>` : '';
+  $('team').innerHTML = TEAM.filter(t => t.k !== 'JV' || S.limits.jev).map(t => `<span title="${t.n}" style="border-color:${t.c};color:${t.c}">${t.k}</span>`).join('');
+  const u = S.update.info, vb = $('verBtn');
+  vb.textContent = (u && u.available ? 'Update ' : '') + S.version;
+  vb.classList.toggle('new', !!(u && u.available));
+  vb.title = u && u.available ? `New version ${u.latest} ready: click to install` : 'Check for updates';
+  $('busy').textContent = S.busy ? S.busy + '…' : (S.session.running ? 'session running' : '');
+  $('health').innerHTML = FK.map(f => { const rs = rowsOf(f); const ok = rs.some(r => r.status === 'OK'), bad = rs.some(r => r.status !== 'OK');
+    return `<i class="${!rs.length ? '' : ok && !bad ? 'ok' : ok ? '' : 'bad'}" title="${FLOORS[f].name}: ${rs.length ? rs.filter(r => r.status === 'OK').length + '/' + rs.length + ' OK' : 'no assets'}"></i>`; }).join('');
+  $('mode').textContent = S.session.running ? `Session running · ${S.session.minutes}m · every ${S.limits.interval / 60}m` : `Live public data · last step ${ago(S.desk.last_step)}`;
+  if (S.error) toast(S.error);
+}
+function renderNav() {
+  const ready = f => rowsOf(f).filter(r => r.verdict === 'WATCH').length;
+  const run = S.session.running, busy = !!S.busy;
+  const h = `<a href="#overview" data-f="overview" ${view === 'overview' ? 'aria-current="page"' : ''}><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#2a2b34"/><g fill="#fff"><rect x="8" y="8" width="10" height="10" rx="2"/><rect x="22" y="8" width="10" height="10" rx="2"/><rect x="8" y="22" width="10" height="10" rx="2"/><rect x="22" y="22" width="10" height="10" rx="2"/></g></svg><span>All floors</span></a>` +
+    FK.map(f => `<a href="#${encodeURIComponent(f)}" data-f="${f}" ${view === f ? 'aria-current="page"' : ''}><svg viewBox="0 0 40 40">${glyph(f)}</svg><span>${FLOORS[f].room}/4 ${FLOORS[f].name}</span><em class="badge ${ready(f) ? 'hot' : ''}">${f === 'Hyperliquid' ? 'observe' : ready(f) + ' ready'}</em></a>`).join('') +
+    `<span class="sp"></span>` +
+    (run ? `<button class="btn on" id="stopBtn">Session running · Stop</button>`
+         : `<select id="mins" aria-label="Session length"><option value="15">15 min</option><option value="60">1 hour</option><option value="450">7.5 h</option></select><button class="btn on" id="runBtn" ${busy ? 'disabled' : ''}>Start session</button>`) +
+    `<button class="btn" id="scanBtn" ${busy ? 'disabled' : ''} title="Fetch fresh quotes and run the six checks">Scan</button><button class="btn" id="stepBtn" ${busy ? 'disabled' : ''} title="Scan, check exits and fill approved setups">Step</button><button class="btn" id="setBtn" title="Settings: watchlist, rules, updates, log" aria-label="Settings">⚙</button>`;
+  const nav = $('nav'); const keep = $('mins') ? $('mins').value : null;
+  if (nav.dataset.h !== h) { nav.innerHTML = h; nav.dataset.h = h; if (keep && $('mins')) $('mins').value = keep; }
+}
+function renderOverview() {
+  $('ov').innerHTML = FK.map(f => {
+    const rs = rowsOf(f), F = FLOORS[f], w = rs.filter(r => r.verdict === 'WATCH').length, sk = rs.filter(r => r.verdict === 'SKIP').length;
+    const rej = Object.entries(S.rejections[f] || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${RULES.findIndex(r => r[0] === k) + 1} ${RULES.find(r => r[0] === k)[1]}: <b>${v}</b>`).join(' · ');
+    const rows = rs.slice(0, 5).map(r => `<tr><td>${esc(r.label)}</td><td>${f === 'Hyperliquid' ? px(r.bid) : px(r.price)}</td><td class="${cls(r.m5)}">${f === 'Hyperliquid' ? 'book' : pct(r.m5)}</td><td>${stBadge(r)}</td></tr>`).join('');
+    return `<div class="ovc" data-go="${f}"><h3><svg viewBox="0 0 40 40">${glyph(f)}</svg>${F.name}<small style="margin-left:auto;color:var(--mute);font:500 12px Inter">${rs.length} assets · ${f === 'Hyperliquid' ? 'observe only' : w + ' ready · ' + sk + ' dropped'}</small></h3>
+      ${rows ? `<table><tr><th>coin</th><th>price</th><th>5m</th><th></th></tr>${rows}</table>` : `<div class="empty-floor">No ${F.name} coins in your watchlist yet. Settings › Edit watchlist.</div>`}
+      ${rej ? `<div class="rej">Blocked most by rule ${rej}</div>` : ''}</div>`;
+  }).join('');
+}
+function renderFloor(f) {
+  const F = FLOORS[f], rs = rowsOf(f);
+  if (builtFloor !== f) { $('scene').innerHTML = sceneSVG(f); builtFloor = f; }
+  $('roomLbl').textContent = `Room ${F.room}/4 · ${F.name} · ${F.what}`;
+  const top = focusOf(f), root = $('scene');
+  root.querySelector('#tape').textContent = rs.slice(0, 7).map(r => `${r.label} ${f === 'Hyperliquid' ? px(r.bid) : pct(r.m5)}`).join(' · ');
+  root.querySelector('#clk').textContent = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false});
+  if (top) {
+    const hl = f === 'Hyperliquid', h = top.history || [];
+    root.querySelector('#scrSym').textContent = `${top.label} · ${F.name}`;
+    root.querySelector('#scrPx').textContent = hl ? `bid ${px(top.bid)} · ask ${px(top.ask)}` : `${px(top.price)}  ${pct(top.m5)} 5m`;
+    const up = h.length > 1 ? h[h.length - 1] >= h[0] : true;
+    root.querySelector('#scrChart').innerHTML = h.length > 1 ? lineSVG(h, 244, 64, 428, 150, up ? '#3ee08f' : '#ff3b4f', true)
+      : `<text x="456" y="140" fill="#9b9ca8" font-size="13" text-anchor="middle" font-family="Inter">${top.status === 'OK' ? 'chart builds as quotes arrive' : esc(top.error || top.status)}</text>`;
+    root.querySelector('#scrCap').textContent = top.verdict === 'WATCH' ? `TOP SIGNAL · ${top.label} · RANK ${top.rank}` : `${top.verdict || 'WAITING'} · ${top.label}`;
+    const pass = RULES.filter(([k]) => top.rules[k] === 'PASS').length;
+    root.querySelector('#board').innerHTML = RULES.map(([k, t], i) => { const v = top.rules[k]; const col = hl ? '#9b9ca8' : v === 'PASS' ? '#3ee08f' : v ? '#ff3b4f' : '#9b9ca8';
+      return `<circle cx="12" cy="${14 + i * 13}" r="3.5" fill="${col}"/><text x="21" y="${18 + i * 13}" fill="#d9d9e0" font-size="11" font-family="Inter">${i + 1} ${t}</text>`; }).join('');
+    bubble(0, `scanning ${F.name}`); bubble(1, hl ? 'observe only' : `${top.label}: ${pass}/6`);
+    bubble(2, top.verdict === 'WATCH' ? 'WATCH, needs setup' : ''); bubble(3, S.desk.open ? `${S.desk.open} open` : '');
+  } else {
+    root.querySelector('#scrSym').textContent = F.name; root.querySelector('#scrPx').textContent = '';
+    root.querySelector('#scrChart').innerHTML = `<text x="456" y="135" fill="#9b9ca8" font-size="14" text-anchor="middle" font-family="Inter">Add ${F.name} coins in Settings › Edit watchlist, then Scan now</text>`;
+    root.querySelector('#scrCap').textContent = 'NO ASSETS ON THIS FLOOR'; root.querySelector('#board').innerHTML = RULES.map(([k, t], i) => `<text x="12" y="${18 + i * 13}" fill="#9b9ca8" font-size="11" font-family="Inter">${i + 1} ${t}</text>`).join('');
+    [0, 1, 2, 3].forEach(i => bubble(i, ''));
+  }
+  DESKS.forEach((_, i) => { const r = rs[i], m = root.querySelector('#mon' + i);
+    m.innerHTML = r ? lineSVG(r.history || [], 16, 8, 88, 34, r.verdict === 'WATCH' ? '#3ee08f' : r.status === 'OK' ? '#ff3b4f' : '#555', false) + `<text x="60" y="51" fill="#ccc" font-size="7.5" font-family="Outfit" text-anchor="middle">${esc(r.label.slice(0, 12).toUpperCase())}</text>` : ''; });
+  const side = top?.history || [];
+  root.querySelector('#sideChart').innerHTML = lineSVG(side.slice(-20), 8, 14, 72, 90, '#3ee08f', false);
+  const lights = rs.flatMap(r => RULES.map(([k]) => r.rules[k])).slice(0, 77);
+  root.querySelector('#rack').innerHTML = Array.from({length: 77}, (_, i) => { const v = lights[i]; return `<circle cx="${14 + (i % 7) * 10.5}" cy="${16 + Math.floor(i / 7) * 17}" r="3" fill="${v === 'PASS' ? '#3ee08f' : v === 'FAIL' ? '#ff3b4f' : v === 'MISSING' ? '#ffd58a' : '#2a2b34'}"/>`; }).join('');
+  // scanner
+  const list = rs.filter(r => !search || (r.label + ' ' + r.token_id).toLowerCase().includes(search));
+  $('scanN').textContent = `${rs.length} scanned · ${rs.filter(r => r.verdict === 'WATCH').length} ready · ${rs.filter(r => r.verdict === 'SKIP').length} dropped`;
+  const h = list.map(r => `<button class="row ${top && r.key === top.key ? 'sel' : ''}" data-key="${esc(r.key)}" title="${esc(r.reason)}"><b>${esc(r.label)}</b>${stBadge(r)}<span class="dots">${dots(r)}</span><span class="${cls(r.m5)}" style="font-size:12px">${f === 'Hyperliquid' ? px(r.bid) : pct(r.m5)}</span></button>`).join('')
+    || `<div class="empty-floor" style="grid-column:1/-1">${rs.length ? 'No match' : `No ${F.name} coins yet. Open Settings › Edit watchlist, add chain, token contract and pair address, then press Scan now.`}</div>`;
+  const sl = $('scanList'); if (sl.dataset.h !== h) { sl.innerHTML = h; sl.dataset.h = h; }
+}
+function renderBalance() {
+  const d = S.desk, chg = d.equity - d.start, chgP = chg / d.start * 100;
+  $('balLbl').textContent = `Desk balance · ${d.open} of ${S.limits.max_open} positions`;
+  $('cashLbl').textContent = `cash ${money(d.cash)}`;
+  $('balNum').textContent = money(d.equity);
+  $('balChg').innerHTML = `<span class="${cls(chg)}">${chg >= 0 ? '▲' : '▼'} ${money(chg)} (${pct(chgP)})</span> <span style="color:var(--mute)">since start · ${d.trades} trades · ${d.wins} wins</span>`;
+  const wr = d.trades ? (d.wins / d.trades * 100).toFixed(0) + '%' : 'n/a';
+  const pf = d.profit_factor === null || d.profit_factor === undefined ? 'n/a' : (+d.profit_factor).toFixed(2);
+  $('stats').innerHTML = [['trades', d.trades], ['win rate', wr], ['profit factor', pf], ['max drawdown', (d.max_drawdown * 100).toFixed(1) + '%'],
+    ['exposure', money(d.exposure)], ['costs paid', money(d.costs)], ['entries', d.halted ? '<b style="color:var(--red)">HALTED</b>' : 'allowed'], ['last step', ago(d.last_step)]]
+    .map(([k, v]) => `<span class="chip"><em>${k}</em>${v}</span>`).join('');
+  let e = S.equity.filter(r => n(r.equity) !== null);
+  const now = Date.now(), cut = {live: 60, '1h': 3600e3, '24h': 864e5}[eqRange];
+  if (eqRange === 'live') e = e.slice(-60); else if (cut) e = e.filter(r => now - Date.parse(r.utc) <= cut);
+  const v = e.map(r => r.equity), svg = $('eqSvg'), W = svg.clientWidth || 400, H = svg.clientHeight || 90;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  if (v.length > 1) { const lo = Math.min(...v, S.limits.halt), hi = Math.max(...v, d.start), y = q => 4 + (hi - q) / (hi - lo || 1) * (H - 8);
+    svg.innerHTML = `<line x1="0" x2="${W}" y1="${y(S.limits.halt)}" y2="${y(S.limits.halt)}" stroke="#ff3b4f" stroke-dasharray="4 4" opacity=".7"/><text x="${W - 4}" y="${y(S.limits.halt) - 4}" fill="#ff3b4f" font-size="10" text-anchor="end">halt ${money(S.limits.halt)}</text>` +
+      lineSVG(v, 0, 4, W, H - 8, v[v.length - 1] >= d.start ? '#3ee08f' : '#ff3b4f', true).replace(/opacity=".12"/, 'opacity=".18"');
+  } else svg.innerHTML = `<rect width="${W}" height="${H}" fill="#5c1823" opacity=".5"/><text x="${W / 2}" y="${H / 2 + 4}" fill="#ffd5da" font-size="12" text-anchor="middle">equity line starts with the first paper step</text>`;
+  document.querySelectorAll('#eqRange button').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === eqRange));
+}
+function renderAnalysis() {
+  const f = FLOORS[view] ? view : null;
+  let r = f ? focusOf(f) : (allRows().find(x => x.key === sel) || allRows().filter(x => x.verdict === 'WATCH')[0] || allRows()[0]);
+  $('anN').textContent = `${allRows().length} scanned · ${allRows().filter(x => x.verdict === 'WATCH').length} ready`;
+  if (!r) { $('anHead').innerHTML = '<b>No coin selected</b>'; $('rulesBox').innerHTML = ''; $('verdict').textContent = 'Add coins to your watchlist and press Scan now.'; $('anSvg').innerHTML = ''; $('apf').innerHTML = ''; return; }
+  const hl = r.floor === 'Hyperliquid', G = S.limits.gates;
+  $('anHead').innerHTML = `<b>${esc(r.label)}</b>` + (hl
+    ? [['bid', px(r.bid)], ['ask', px(r.ask)], ['bid depth', big(r.bid_depth)], ['ask depth', big(r.ask_depth)]]
+    : [['price', px(r.price)], ['5m', pct(r.m5)], ['liq', big(r.liq)], ['vol 1h', big(r.vol)]]).map(([k, v]) => `<span class="chip"><em>${k}</em>${v}</span>`).join('');
+  const svg = $('anSvg'), W = svg.clientWidth || 300, H = svg.clientHeight || 210, h = r.history || [];
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const pos = S.positions.find(p => p.key === r.key);
+  let extra = '';
+  if (h.length > 1) {
+    const vals = h.concat(pos ? [+pos.stop, +pos.target] : []), lo = Math.min(...vals), hi = Math.max(...vals), y = q => 8 + (hi - q) / (hi - lo || 1) * (H - 30);
+    if (pos) extra = [['entry', +pos.entry_fill, '#9be7ff'], ['stop', +pos.stop, '#ff3b4f'], ['target', +pos.target, '#3ee08f']].map(([t, q, c]) => `<line x1="0" x2="${W}" y1="${y(q)}" y2="${y(q)}" stroke="${c}" stroke-dasharray="4 4"/><text x="4" y="${y(q) - 3}" fill="${c}" font-size="10">${t} ${px(q)}</text>`).join('');
+    const up = h[h.length - 1] >= h[0];
+    const pts = h.map((q, i) => [i / (h.length - 1) * W, y(q)]), d = 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L');
+    svg.innerHTML = `<path d="${d}L${W},${H - 22}L0,${H - 22}Z" fill="${up ? '#3ee08f' : '#ff3b4f'}" opacity=".12"/><path d="${d}" fill="none" stroke="${up ? '#3ee08f' : '#ff3b4f'}" stroke-width="2"/>${extra}` +
+      `<rect x="${W - 74}" y="${y(h[h.length - 1]) - 9}" width="72" height="18" rx="4" fill="${up ? '#3ee08f' : '#ff3b4f'}"/><text x="${W - 38}" y="${y(h[h.length - 1]) + 4}" fill="#062" font-size="10.5" font-family="Outfit" font-weight="700" text-anchor="middle">${px(h[h.length - 1])}</text>` +
+      `<text x="0" y="${H - 6}" fill="#9b9ca8" font-size="10">${h.length} quotes · last ${ago(r.retrieved_utc)} · ${esc(r.floor)}</text>`;
+  } else svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" fill="#9b9ca8" font-size="12" text-anchor="middle">${r.status === 'OK' ? 'Chart builds with each scan' : esc(r.error || r.status)}</text>`;
+  const detail = {
+    r1_liquidity: `${big(r.liq)} liquidity`, r2_volume: `${big(r.vol)} last hour`, r3_no_chase: `5m ${pct(r.m5)} (max +${G.max_change_m5_pct}%)`,
+    r4_flow: `${n(r.sells) ?? '-'} sells / ${n(r.buys) ?? '-'} buys`, r5_loss_block: `${r.losses} losses on this coin`, r6_evidence: r.source ? esc(r.source.split('|')[0]) : 'no source'};
+  $('rulesBox').innerHTML = hl ? '<li><span>i</span><span>Observation only<small>Order-book depth is not pool liquidity. No paper positions on this floor.</small></span></li>'
+    : RULES.map(([k, t], i) => { const v = r.rules[k]; return `<li class="${v === 'PASS' ? 'ok' : v === 'MISSING' || !v ? 'miss' : 'no'}"><span>${v === 'PASS' ? '✓' : v === 'MISSING' || !v ? '?' : '✕'}</span><span>${i + 1} ${t}<small>${detail[k]}</small></span></li>`; }).join('');
+  $('verdict').innerHTML = `<b>${esc(r.verdict || 'not scanned')}</b> · ${esc(r.reason || '')}`;
+  // approval form only for WATCH rows; keep typed values between polls
+  const ap = $('apf');
+  if (r.verdict !== 'WATCH') { formKey = null; ap.innerHTML = pos || hl ? '' : '<p class="note">A paper ticket can only be approved while all six checks pass (READY).</p>'; return; }
+  if (formKey === r.key + r.snapshot_id) return;
+  const prev = formKey && formKey.startsWith(r.key) ? readForm() : null;
+  formKey = r.key + r.snapshot_id;
+  const p0 = n(r.price) || 0;
+  ap.innerHTML = `<div class="apf"><h3><span>Approve a paper setup</span><small style="color:var(--mute);font:500 12px Inter">expires in ${S.limits.ttl / 60} min</small></h3>
+    <div class="grid3"><label>Entry trigger<input type="number" step="any" id="apEntry" value="${prev?.entry ?? +p0.toPrecision(6)}"></label>
+    <label>Stop<input type="number" step="any" id="apStop" value="${prev?.stop ?? +(p0 * .95).toPrecision(6)}"></label>
+    <label>Target<input type="number" step="any" id="apTarget" value="${prev?.target ?? +(p0 * 1.1).toPrecision(6)}"></label></div>
+    <div class="row2"><span class="seg" id="apTrig"><button data-t="at_or_above" aria-pressed="true">at or above</button><button data-t="at_or_below">at or below</button></span>
+    <input type="text" id="apSetup" placeholder="Your setup, e.g. reclaim of 1h high" style="flex:1;min-width:150px" value="${esc(prev?.setup || '')}"><input type="text" id="apRev" placeholder="Reviewer" style="width:90px" value="${esc(prev?.reviewer || localStorage.reviewer || '')}"></div>
+    <div class="row2"><label class="chk"><input type="checkbox" id="apContract" ${prev?.contract_ok ? 'checked' : ''}> I checked the contract (no transfer limits, no whale holders)</label></div>
+    <div class="row2"><label class="chk"><input type="checkbox" id="apSocial"> This entry is based only on a social post</label><span class="sp" style="flex:1"></span><button class="btn hot" id="apGo">Record approval</button></div>
+    <div class="msg" id="apMsg">Snapshot ${esc(r.snapshot_id)} · ${hhmm(r.retrieved_utc)}. A fill needs a later quote that meets the trigger while all six checks still pass.</div></div>`;
+  ap.dataset.snap = r.snapshot_id;
+}
+function readForm() {
+  return {entry: $('apEntry')?.value, stop: $('apStop')?.value, target: $('apTarget')?.value, setup: $('apSetup')?.value, reviewer: $('apRev')?.value,
+          trigger: document.querySelector('#apTrig [aria-pressed=true]')?.dataset.t || 'at_or_above', contract_ok: $('apContract')?.checked, social_only: $('apSocial')?.checked};
+}
+function renderHolds() {
+  const L = S.limits;
+  $('coreLbl').textContent = `risk ${(L.risk_pct * 100).toFixed(0)}% per trade · ${(L.token_pct * 100).toFixed(0)}% per coin · ${(L.exposure_pct * 100).toFixed(0)}% max exposure · 6 checks`;
+  const ps = S.positions, cards = ps.map(p => { const m = n(p.mark) ?? +p.entry_fill, g = (m / p.entry_fill - 1) * 100, v = m * p.units;
+    const r = allRows().find(x => x.key === p.key), F = FLOORS[p.floor] || {color: '#888'};
+    return `<div class="hc" data-key="${esc(p.key)}"><div class="t"><i style="background:${F.color}">${esc((r?.label || p.token_id).slice(0, 2))}</i><b>${esc(r?.label || p.token_id.slice(0, 8))}</b></div>
+      <small>${esc(p.ticket_id)} · ${esc(p.reviewer)} · ${esc(p.floor)}</small><div class="fig sp"><svg viewBox="0 0 120 44" preserveAspectRatio="none">${lineSVG((r?.history || []).slice(-30), 0, 2, 120, 40, g >= 0 ? '#3ee08f' : '#ff3b4f', true)}</svg></div>
+      <span class="v">${money(v)}</span><span class="pl ${cls(g)}">${pct(g)}</span><small>stop ${px(p.stop)} · target ${px(p.target)}</small></div>`; });
+  while (cards.length < L.max_open) cards.push(`<div class="hc empty">Empty desk<br>approve a READY coin to fill it</div>`);
+  $('holds').innerHTML = cards.join('');
+  const t = S.trades.slice().reverse();
+  $('journal').innerHTML = t.length ? `<table><tr><th>ticket</th><th>floor</th><th>entry</th><th>units</th><th>exit</th><th>costs</th><th>net P&amp;L</th><th>status</th></tr>` +
+    t.map(x => `<tr><td>${esc(x.ticket_id)} ${esc((allRows().find(r => r.token_id === x.token_id)?.label) || x.token_id.slice(0, 6))}</td><td>${esc(x.floor)}</td><td>${px(x.entry_fill)}</td><td>${(+x.units).toFixed(2)}</td><td>${x.exit_fill ? px(x.exit_fill) : '-'}</td><td>${x.total_costs ? money(+x.total_costs) : money(+x.entry_costs || 0)}</td><td class="${cls(+x.net_pnl)}">${x.net_pnl ? money(+x.net_pnl) : '-'}</td><td>${esc(x.status)}${x.exit_reason ? ' · ' + esc(x.exit_reason.split(' ')[0]) : ''}</td></tr>`).join('') + '</table>' : '';
+}
+const ACT = {TICKET: ['#7dffb0', 'PD'], EXIT: ['#9be7ff', 'EX'], GATE: ['#3ee08f', 'GT'], HALT: ['#ff3b4f', '!!'], UNRESOLVED: ['#ffd58a', '?'], GAP: ['#ffd58a', 'GP'],
+             WATCHLIST: ['#ffd58a', 'WL'], SESSION_START: ['#c9a6ff', 'CO'], SESSION_END: ['#c9a6ff', 'CO'], SESSION_STOP: ['#c9a6ff', 'CO']};
+function renderActivity() {
+  const F = [['all', 'All'], ['tickets', 'Tickets'], ['ready', 'Ready'], ['warn', 'Warnings']];
+  $('filt').innerHTML = F.map(([k, t]) => `<button data-af="${k}" aria-pressed="${actFilt === k}">${t}</button>`).join('');
+  let a = S.activity.slice().reverse();
+  if (actFilt === 'tickets') a = a.filter(x => x.kind === 'TICKET' || x.kind === 'EXIT');
+  if (actFilt === 'ready') a = a.filter(x => x.kind === 'GATE');
+  if (actFilt === 'warn') a = a.filter(x => ['HALT', 'UNRESOLVED', 'GAP', 'WATCHLIST'].includes(x.kind) || /REJECTED|SKIPPED|EXPIRED/.test(x.reason));
+  const lab = x => (allRows().find(r => r.token_id === x.token_id)?.label) || (x.token_id || '').slice(0, 8);
+  const h = a.slice(0, 80).map(x => { const [c, k] = ACT[x.kind] || ['#9b9ca8', '··'];
+    const title = x.kind === 'GATE' ? `${lab(x)} is READY on ${x.floor}` : x.kind === 'TICKET' ? `Ticket ${lab(x)}: ${x.verdict}` : x.kind === 'EXIT' ? `Closed ${lab(x)}` : x.kind.replace('_', ' ').toLowerCase().replace(/^./, s => s.toUpperCase());
+    return `<li><i style="background:${c}">${k}</i><div>${esc(title)}<small>${esc(x.reason)}</small></div><time>${hhmm(x.utc)}</time></li>`; }).join('');
+  $('act').innerHTML = h || '<li><div><small>No activity yet. Press Scan now, or start a 15-minute pilot session.</small></div></li>';
+}
+function renderDrawer() {
+  if (!$('drawer').classList.contains('open')) return;
+  const L = S.limits, G = L.gates;
+  $('limits').innerHTML = [['starting cash', money(S.desk.start)], ['max open positions', L.max_open], ['per coin', (L.token_pct * 100) + '% of equity'], ['total exposure', (L.exposure_pct * 100) + '% of equity'],
+    ['planned loss', (L.risk_pct * 100) + '% per trade'], ['entry halt', money(L.halt)], ['fees + slippage', `${(L.fee * 100).toFixed(1)}% + ${(L.slip * 100).toFixed(1)}% per side`], ['scan interval', L.interval / 60 + ' min'],
+    ['1 liquidity', '>= ' + big(G.min_liquidity_usd)], ['2 volume 1h', '> ' + big(G.min_volume_h1_usd)], ['3 5m rise', '< +' + G.max_change_m5_pct + '%'], ['4 sells', '< ' + G.sell_buy_ratio_reject + 'x buys'],
+    ['5 losses', G.max_closed_losses_per_token + ' = out'], ['6 evidence', 'never a post alone'], ['approval expires', L.ttl / 60 + ' min'], ['Jev review', L.jev ? 'on' : 'off (manual)']]
+    .map(([k, v]) => `<span class="chip"><em>${k}</em>${v}</span>`).join('');
+  const u = S.update.info;
+  $('updBox').innerHTML = `<b>${esc(S.version)}</b><span class="mode">${u ? (u.available ? 'New: ' + esc(u.latest) + ' · ' + esc(u.message || '') : 'You have the latest version') : esc(S.update.error || 'Not checked yet')}</span><span style="flex:1"></span>` +
+    (u && u.available ? `<button class="btn hot" id="updGo">Install update</button>` : `<button class="btn" id="updChk">Check now</button>`);
+  const lg = $('log'), atBottom = lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 10;
+  lg.textContent = S.log.join('\n'); if (atBottom) lg.scrollTop = lg.scrollHeight;
+}
+
+// ------------------------------------------------------------------ events
+window.addEventListener('hashchange', () => { view = decodeURIComponent(location.hash.slice(1)) || 'overview'; sel = null; builtFloor = null; if (S) render(); });
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button, .ovc, a[data-f]'); if (!t) return;
+  if (t.matches('.ovc')) { location.hash = encodeURIComponent(t.dataset.go); return; }
+  if (t.matches('.row[data-key], .hc[data-key]')) { sel = t.dataset.key; formKey = null; render(); return; }
+  if (t.id === 'scanBtn') { await api('/api/scan', {}); return poll.now(); }
+  if (t.id === 'stepBtn') { await api('/api/step', {}); return poll.now(); }
+  if (t.id === 'runBtn') { const m = +$('mins').value; if (m > 60 && !confirm(`Run a ${m}-minute session? Keep this app open and the computer awake.`)) return; await api('/api/session/start', {minutes: m}); return poll.now(); }
+  if (t.id === 'stopBtn') { await api('/api/session/stop', {}); return poll.now(); }
+  if (t.id === 'setBtn') { $('drawer').classList.add('open'); renderDrawer(); return; }
+  if (t.id === 'closeDrawer') { $('drawer').classList.remove('open'); return; }
+  if (t.dataset.open) { await api('/api/open', {what: t.dataset.open}); return; }
+  if (t.id === 'verBtn' || t.id === 'updChk' || t.id === 'updGo') {
+    const u = S?.update.info;
+    if (u && u.available) { if (S.session.running) return toast('Stop the running session before updating.');
+      if (confirm(`Install ${u.latest}? Your watchlist, settings and results are kept. The app restarts.`)) { await api('/api/update/apply', {}); toast('Installing update… the app will restart.'); } }
+    else { await api('/api/update/check', {}); toast('Checking for updates…'); }
+    return poll.now();
+  }
+  if (t.dataset.r) { eqRange = t.dataset.r; render(); return; }
+  if (t.dataset.af) { actFilt = t.dataset.af; renderActivity(); return; }
+  if (t.dataset.t) { t.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === t)); return; }
+  if (t.id === 'apGo') {
+    const body = Object.assign(readForm(), {snapshot_id: $('apf').dataset.snap}); localStorage.reviewer = body.reviewer || '';
+    const j = await api('/api/approve', body); const m = $('apMsg');
+    if (m) { m.textContent = j.message || ''; m.className = 'msg ' + (j.ok ? 'ok' : 'bad'); }
+    return;
+  }
+});
+$('srch').addEventListener('input', e => { search = e.target.value.trim().toLowerCase(); if (S) render(); });
+$('drawer').addEventListener('click', e => { if (e.target.id === 'drawer') $('drawer').classList.remove('open'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('drawer').classList.remove('open'); });
+poll.now = () => { api('/api/state').then(j => { S = j; render(); }); };
+setInterval(() => { const c = document.querySelector('#clk'); if (c) c.textContent = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false}); }, 10000);
+poll();
+</script>
+</body>
+</html>
