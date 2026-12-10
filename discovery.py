@@ -9,7 +9,7 @@ Feeds (all public, read-only, api.dexscreener.com):
              profiles, latest boosts and top boosts, plus PumpSwap pairs from search.
   Robinhood  Robinhood Chain (chainId "robinhood") tokens from profiles, boosts
              and search.
-  Fomo       Other Solana tokens from profiles, boosts and search, ranked by
+  Fomo       Other Solana tokens from the latest profiles and boosts, ranked by
              1h price change x 1h volume (momentum).
   Hyperliquid  BTC and ETH order books (always on, observe only).
 """
@@ -28,7 +28,8 @@ TOKENS = "https://api.dexscreener.com/tokens/v1/{chain}/{addrs}"
 AUTO_FIELDS = ["floor", "chain", "token_id", "pair_id", "label", "discovered_utc", "source", "score"]
 DEFAULTS = {
     "enabled": True, "refresh_minutes": 15, "per_floor": 8, "min_liquidity_usd": 5000,
-    "robinhood_queries": ["robinhood", "hood"], "fomo_queries": ["SOL", "trending"], "pump_queries": ["pump"],
+    "robinhood_queries": ["robinhood", "hood"], "fomo_queries": [], "pump_queries": ["pump"],
+    "min_volume_h1_usd": 1000,
 }
 
 
@@ -126,6 +127,10 @@ def discover(http, cfg: dict, keep: set[str] | None = None) -> tuple[list[dict],
                 floor = "Pump.fun"
             else:
                 floor = "Fomo"
+            if chain == "solana" and vol < s["min_volume_h1_usd"]:
+                continue  # dead pool, not worth a desk
+            if floor == "Fomo" and leads[chain].get(addr, set()) <= {"search"}:
+                continue  # FOMO = tokens the market is actively promoting/trending, not ticker look-alikes
             score = vol * max(chg, 0.1) if floor == "Fomo" else vol
             scored.append((floor, score, addr, p))
         for floor in ("Pump.fun", "Robinhood", "Fomo"):

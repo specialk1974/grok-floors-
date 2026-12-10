@@ -12,7 +12,7 @@ With **Auto-scan on** (the default when the app opens) the floor bots look for c
 |---|---|
 | Pump.fun | newest Solana token profiles and boosts whose mint ends in `pump`, plus PumpSwap pairs from search |
 | Robinhood | Robinhood Chain (`robinhood`) tokens from profiles, boosts and search |
-| FOMO | other trending/boosted Solana tokens, ranked by 1h price change x 1h volume |
+| FOMO | other Solana tokens from the newest profiles and boosts (trending), ranked by 1h price change x 1h volume; dead pools under $1K/hour are skipped |
 | Hyperliquid | BTC and ETH order books (observe only) |
 
 For each coin the bots pick its deepest pool, then the six checks run on fresh pair data. Found coins are leads only: promoted listings never count as evidence, and a paper fill still needs your approved setup. Up to 8 coins per floor (`config.json > discovery`). Coins you add to `watchlist.csv` are always scanned too, and coins with an open paper position stay on the list until closed. Command line: `py -3 floors.py discover`.

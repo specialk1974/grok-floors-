@@ -61,9 +61,7 @@
       "robinhood",
       "hood"
     ],
-    "fomo_queries": [
-      "SOL",
-      "trending"
-    ]
+    "fomo_queries": [],
+    "min_volume_h1_usd": 1000
   }
 }
