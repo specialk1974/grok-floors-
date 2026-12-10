@@ -59,7 +59,7 @@ def env(tmp_path):
     cfg = F.load_config(ROOT / "config.json")
     cfg["data"]["unchanged_source_max_seconds"] = 10 ** 9
     cfg["discovery"]["enabled"] = False
-    cfg["auto_trade"]["enabled"] = False
+    cfg["auto_trade"]["force_off_for_tests"] = True
     (tmp_path / "watchlist.csv").write_text(
         "floor,chain,token_id,pair_id,label\n"
         f"Pump.fun,solana,{SOL_TOKEN},{SOL_PAIR},TEST\n"
@@ -465,24 +465,26 @@ def test_jev_errors_and_missing_key_block(env):
 # ---------------------------------------------------------------- auto-trade (paper)
 
 def auto_env(env):
-    env["cfg"]["auto_trade"]["enabled"] = True
+    env["cfg"]["auto_trade"]["force_off_for_tests"] = False
     return env["make"]()
 
 
 def test_auto_trade_sets_up_then_fills_on_later_quote(env):
     desk = auto_env(env)
-    desk.step()                       # seen 1x: no setup yet (min_quotes 2)
-    assert not F.read_csv(env["root"] / "output" / "auto_approvals.csv")
-    env["clock"].advance(300)
-    desk.step()                       # seen 2x: bots write a setup, but no fill on the same quote
+    desk.step()                       # first READY scan: bots write a setup, no fill on the same quote
     setups = F.read_csv(env["root"] / "output" / "auto_approvals.csv")
     assert len(setups) == 1 and setups[0]["reviewer"] == "AUTO" and not desk.state.data["positions"]
     assert float(setups[0]["stop"]) == pytest.approx(0.95) and float(setups[0]["target"]) == pytest.approx(1.10)
     env["clock"].advance(300)
-    res = desk.step()                 # later quote meets entry >= 1.00 -> paper fill
+    res = desk.step()                 # later quote meets entry >= 1.00 -> paper fill, no approval
     assert res["fills"] == 1
     pos = next(iter(desk.state.data["positions"].values()))
     assert pos["trade"]["reviewer"].startswith("AUTO") and pos["notional"] <= 15.0 + 1e-9
+
+
+def test_saved_config_cannot_switch_auto_trade_off(env):
+    cfg = dict(env["cfg"], auto_trade={"enabled": False})
+    assert F.auto_cfg(cfg)["enabled"] is True
 
 
 def test_auto_trade_respects_halt_and_loss_block(env):

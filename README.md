@@ -6,7 +6,7 @@ A local Python 3.11+ desk that watches four "floors" (Pump.fun, Robinhood, Fomo,
 
 ## The bots find coins by themselves
 
-With **Auto-scan on** (the default when the app opens) the floor bots look for coins every 15 minutes and re-check every coin every 5 minutes. Nothing needs typing in:
+As soon as the app opens the floor bots look for coins every 15 minutes and re-check every coin every 5 minutes. Nothing needs typing in:
 
 | Floor | Where the bots look (public DEX Screener feeds) |
 |---|---|
@@ -19,9 +19,9 @@ For each coin the bots pick its deepest pool, then the six checks run on fresh p
 
 ## Auto-trade (paper only)
 
-With **Auto-trade** on (the default) the bots also trade on paper by themselves, with no approval from you:
+The app is fully automatic: there is no approval step and no on/off switch. The bots trade on paper by themselves:
 
-1. A coin passes all six checks on at least two scans in a row.
+1. A coin passes all six checks on a scan (READY).
 2. The bots write a setup: entry at or above the current price, stop 5% below, target 2x the stop distance (`config.json > auto_trade`).
 3. On a **later** quote that meets the entry while all six checks still pass, the desk paper-fills it with modeled fees and slippage.
 4. It closes at the stop (at the observed price, not the stop), the target, or after 3 hours at the observed price.

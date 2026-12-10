@@ -26,7 +26,7 @@ def srv(tmp_path):
     cfg = json.loads((tmp_path / "config.json").read_text())
     cfg["discovery"]["enabled"] = False
     cfg["session"]["auto_scan_on_open"] = False
-    cfg["auto_trade"]["enabled"] = False
+    cfg["auto_trade"]["force_off_for_tests"] = True
     (tmp_path / "config.json").write_text(json.dumps(cfg))
     http = FakeHttp()
     eng = server.Engine(root=tmp_path, desk_factory=lambda cfg: F.Desk(cfg, root=tmp_path, http=http, env={}))
@@ -136,19 +136,16 @@ def test_auto_scan_steps_and_discover_endpoint(srv):
     assert F.read_csv(eng.root / "output" / "equity.csv")  # a step ran without any button press
     st = call(url, "/api/state", token)[1]
     assert st["auto"]["on"] and st["auto"]["next_in"] is not None
-    call(url, "/api/auto", token, {"on": False})
+    call(url, "/api/auto", token, {"on": False})  # ignored: the app is fully automatic
+    assert call(url, "/api/state", token)[1]["auto"]["on"]
+    eng.auto_on = False
     wait_idle(eng)
     assert call(url, "/api/discover", token, {})[0] == 200
     wait_idle(eng)
-    assert not call(url, "/api/state", token)[1]["auto"]["on"]
 
 
-def test_autotrade_toggle_persists_and_reset(srv):
+def test_reset_desk(srv):
     eng, url, token = srv
-    assert not call(url, "/api/state", token)[1]["auto_trade"]["enabled"]
-    assert call(url, "/api/autotrade", token, {"on": True})[0] == 200
-    assert json.loads((eng.root / "config.json").read_text())["auto_trade"]["enabled"] is True
-    assert call(url, "/api/state", token)[1]["auto_trade"]["enabled"]
     call(url, "/api/scan", token, {})
     wait_idle(eng)
     code, j = call(url, "/api/reset", token, {})

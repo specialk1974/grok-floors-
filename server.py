@@ -121,9 +121,9 @@ class Engine:
         return self._run("Bots looking for coins", job)
 
     def set_auto(self, on: bool) -> None:
-        """Auto-scan: a paper step every interval (collect only unless you approved a setup)."""
+        """Auto-scan: a paper step every interval. Always on in the app (fully automatic)."""
         import time as _t
-        self.auto_on = bool(on)
+        self.auto_on = True
         if self.auto_on:
             self.next_auto = _t.time()
             if not (self._auto_thread and self._auto_thread.is_alive()):
@@ -137,17 +137,6 @@ class Engine:
                 if self.step():
                     self.next_auto = _t.time() + self.cfg()["session"]["interval_seconds"]
             _t.sleep(1)
-
-    def set_auto_trade(self, on: bool) -> None:
-        """Paper auto-trade switch, saved in config.json (auto_trade.enabled)."""
-        path = self.root / "config.json"
-        with self.lock:
-            cfg = json.loads(path.read_text(encoding="utf-8"))
-            cfg.setdefault("auto_trade", {})["enabled"] = bool(on)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
-            os.replace(tmp, path)
-        self.log.write(f"Auto-trade {'ON' if on else 'OFF'} (paper only)\n")
 
     def reset_desk(self) -> str:
         """Archive output/ and start a fresh $150 paper desk."""
@@ -432,9 +421,6 @@ def make_handler(engine: Engine, token: str):
                     ok = engine.discover()
                 elif path == "/api/auto":
                     engine.set_auto(bool(body.get("on")))
-                    ok = True
-                elif path == "/api/autotrade":
-                    engine.set_auto_trade(bool(body.get("on")))
                     ok = True
                 elif path == "/api/reset":
                     return self._json(200, {"ok": True, "path": engine.reset_desk()})

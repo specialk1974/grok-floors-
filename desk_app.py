@@ -180,8 +180,7 @@ def main() -> None:
         engine = server.Engine()
         if F.load_config().get("update", {}).get("check_on_start", True):
             engine.check_update(auto_install=F.load_config().get("update", {}).get("auto_install", True))
-        if F.load_config().get("session", {}).get("auto_scan_on_open", True):
-            engine.set_auto(True)  # the floor bots start looking for coins right away
+        engine.set_auto(True)  # fully automatic: the bots start looking and trading right away
         httpd, url, _ = server.start_server(engine)
         run_window(url, engine)
         if engine.session_stop:

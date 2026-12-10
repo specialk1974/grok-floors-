@@ -76,14 +76,18 @@ AUTO_TRADE_DEFAULTS = {
     "stop_pct": 0.05,           # stop 5% under the trigger price
     "reward_risk": 2.0,         # target = 2x the stop distance
     "max_new_per_step": 2,      # at most this many new auto setups per scan
-    "min_quotes": 2,            # coin must have been seen on at least 2 scans (a setup, not a first glance)
+    "min_quotes": 1,            # set up on the first READY scan; the fill still needs a later quote
     "max_hold_minutes": 180,    # close at the observed price after this long (0 = never)
     "ttl_seconds": 420,         # auto setups wait one scan interval (+ margin) for a later quote
 }
 
 
 def auto_cfg(cfg: dict) -> dict:
-    return dict(AUTO_TRADE_DEFAULTS, **(cfg.get("auto_trade") or {}))
+    """Auto-trade is always on (paper). A saved "enabled": false from an older
+    version is ignored on purpose; only the test suite can switch it off."""
+    a = dict(AUTO_TRADE_DEFAULTS, **(cfg.get("auto_trade") or {}))
+    a["enabled"] = not a.get("force_off_for_tests", False)
+    return a
 MANUAL_FIELDS = ["floor", "chain", "token_id", "pair_id", "observed_utc", "price_usd",
                  "liquidity_usd", "volume_h1", "buys_h1", "sells_h1", "change_m5",
                  "source", "verified_by"]
@@ -484,7 +488,7 @@ def evaluate_gates(snap: dict, closed_losses: int, cfg: dict, now: datetime) -> 
         src.startswith("dexscreener") or (src.startswith("manual:") and "|by:" in src))
     rule("r6_evidence", evidence_ok, "no verified market observation (social post alone never qualifies)")
     res["verdict"] = "WATCH" if not reasons else "SKIP"
-    res["reason"] = "all six checks pass; WATCH is not an entry" if not reasons else "; ".join(reasons)
+    res["reason"] = "all six checks pass; READY for the bots" if not reasons else "; ".join(reasons)
     return res
 
 

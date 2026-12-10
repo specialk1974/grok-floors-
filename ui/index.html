@@ -185,7 +185,7 @@ th:first-child,td:first-child{text-align:left}
   <section class="card floor" id="ovCard" hidden>
     <div class="ch"><h2>All floors</h2><small>live view of every floor · click one to open it</small></div>
     <div class="ov" id="ov"></div>
-    <p class="note">A floor is a research label, not a wallet. One shared $150 paper balance. WATCH is not an entry: a paper fill needs your approved setup and a later quote that meets it.</p>
+    <p class="note">A floor is a research label, not a wallet. One shared $150 paper balance. The bots trade READY coins on paper by themselves: setup on one scan, paper buy on the next quote that confirms.</p>
   </section>
   <section class="card floor" id="floorCard">
     <div class="ch"><h2>Desk floor</h2><small id="roomLbl"></small></div>
@@ -367,7 +367,8 @@ function renderTop() {
   vb.title = u && u.available ? `New version ${u.latest} ready: click to install` : 'Check for updates';
   const ub = $('updBanner');
   if (u && u.available) { ub.hidden = false; ub.innerHTML = `New version <b>${esc(u.latest)}</b> is ready. <button class="btn hot" id="updGo" style="min-height:32px;margin-left:8px">Install now</button>`; } else ub.hidden = true;
-  $('pill').textContent = S.auto_trade.enabled ? 'PAPER · AUTO' : 'PAPER';
+  $('pill').textContent = 'PAPER · AUTO';
+  if (S.desk.halted && S.desk.halt_reason !== 'session ended') { const b = $('banner'); b.hidden = false; b.textContent = `Bots paused: ${S.desk.halt_reason}. Open Settings › Reset paper desk to start a fresh $150.`; }
   $('busy').textContent = S.busy ? S.busy + '…' : (S.session.running ? 'session running' : '');
   $('health').innerHTML = FK.map(f => { const rs = rowsOf(f); const ok = rs.some(r => r.status === 'OK'), bad = rs.some(r => r.status !== 'OK');
     return `<i class="${!rs.length ? '' : ok && !bad ? 'ok' : ok ? '' : 'bad'}" title="${FLOORS[f].name}: ${rs.length ? rs.filter(r => r.status === 'OK').length + '/' + rs.length + ' OK' : 'no assets'}"></i>`; }).join('');
@@ -382,7 +383,7 @@ function renderNav() {
     `<span class="sp"></span>` +
     (run ? `<button class="btn on" id="stopBtn">Stop session</button>`
          : `<select id="mins" aria-label="Session length"><option value="15">15 min</option><option value="60">1 hour</option><option value="450">7.5 h</option></select><button class="btn" id="runBtn" ${busy ? 'disabled' : ''} title="Timed session that closes positions at the end">Run</button>`) +
-    `<button class="btn ${S.auto.on ? 'on' : ''}" id="autoBtn" title="Bots find coins and scan every ${S.limits.interval / 60} min" aria-pressed="${S.auto.on}">${S.auto.on ? '● ' : '○ '}Auto-scan</button><button class="btn ${S.auto_trade.enabled ? 'on' : ''}" id="tradeBtn" title="Paper only: bots set up and fill trades on READY coins by themselves" aria-pressed="${S.auto_trade.enabled}">${S.auto_trade.enabled ? '● ' : '○ '}Auto-trade</button><button class="btn" id="scanBtn" ${busy ? 'disabled' : ''} title="Find coins now and run the six checks">Scan</button><button class="btn" id="setBtn" title="Settings: watchlist, rules, updates, log" aria-label="Settings">⚙</button>`;
+    `<span class="btn on" style="display:inline-flex;align-items:center;cursor:default" title="Bots find coins, scan every ${S.limits.interval / 60} min and paper-trade by themselves">● Auto-trading${S.auto.next_in !== null && S.auto.next_in !== undefined ? ' · next scan ' + (S.auto.next_in > 60 ? Math.ceil(S.auto.next_in / 60) + 'm' : S.auto.next_in + 's') : ''}</span><button class="btn" id="scanBtn" ${busy ? 'disabled' : ''} title="Find coins now and run the six checks">Scan</button><button class="btn" id="setBtn" title="Settings: watchlist, rules, updates, log" aria-label="Settings">⚙</button>`;
   const nav = $('nav'); const keep = $('mins') ? $('mins').value : null;
   if (nav.dataset.h !== h) { nav.innerHTML = h; nav.dataset.h = h; if (keep && $('mins')) $('mins').value = keep; }
 }
@@ -415,7 +416,7 @@ function renderFloor(f) {
     root.querySelector('#board').innerHTML = RULES.map(([k, t], i) => { const v = top.rules[k]; const col = hl ? '#9b9ca8' : v === 'PASS' ? '#3ee08f' : v ? '#ff3b4f' : '#9b9ca8';
       return `<circle cx="12" cy="${14 + i * 13}" r="3.5" fill="${col}"/><text x="21" y="${18 + i * 13}" fill="#d9d9e0" font-size="11" font-family="Inter">${i + 1} ${t}</text>`; }).join('');
     bubble(0, S.busy ? `${S.busy.toLowerCase()}…` : S.auto.on ? `next scan ${S.auto.next_in > 60 ? Math.ceil(S.auto.next_in / 60) + 'm' : S.auto.next_in + 's'}` : `scanning ${F.name}`); bubble(1, hl ? 'observe only' : `${top.label}: ${pass}/6`);
-    bubble(2, top.verdict === 'WATCH' ? (S.auto_trade.enabled ? 'auto setup on next quote' : 'WATCH, needs setup') : ''); bubble(3, S.desk.open ? `${S.desk.open} open` : '');
+    bubble(2, top.verdict === 'WATCH' ? 'bots will trade this' : ''); bubble(3, S.desk.open ? `${S.desk.open} open` : '');
   } else {
     root.querySelector('#scrSym').textContent = F.name; root.querySelector('#scrPx').textContent = '';
     root.querySelector('#scrChart').innerHTML = `<text x="456" y="135" fill="#9b9ca8" font-size="14" text-anchor="middle" font-family="Inter">${S.busy || S.auto.on ? 'The bots are looking for ' + F.name + ' coins…' : 'Press Scan now or turn on Auto-scan'}</text>`;
@@ -485,35 +486,17 @@ function renderAnalysis() {
   $('rulesBox').innerHTML = hl ? '<li><span>i</span><span>Observation only<small>Order-book depth is not pool liquidity. No paper positions on this floor.</small></span></li>'
     : RULES.map(([k, t], i) => { const v = r.rules[k]; return `<li class="${v === 'PASS' ? 'ok' : v === 'MISSING' || !v ? 'miss' : 'no'}"><span>${v === 'PASS' ? '✓' : v === 'MISSING' || !v ? '?' : '✕'}</span><span>${i + 1} ${t}<small>${detail[k]}</small></span></li>`; }).join('');
   $('verdict').innerHTML = `<b>${esc(r.verdict || 'not scanned')}</b> · ${esc(r.reason || '')}<br><small>found by ${esc(r.found_by || '')}</small>`;
-  // approval form only for WATCH rows; keep typed values between polls
+  // fully automatic: no approval form, only what the bots are doing with this coin
   const ap = $('apf');
-  if (r.verdict !== 'WATCH') { formKey = null; ap.innerHTML = pos || hl ? '' : '<p class="note">A paper ticket can only be approved while all six checks pass (READY).</p>'; return; }
-  if (S.auto_trade.enabled && !manualOpen) {
-    formKey = null;
-    const pend = S.activity.slice().reverse().find(x => x.kind === 'SETUP' && x.token_id === r.token_id);
-    ap.innerHTML = `<div class="apf"><h3><span>Auto-trade is handling this coin</span><small style="color:var(--grn);font:700 12px Outfit">NO APPROVAL NEEDED</small></h3>
-      <p class="note" style="margin:0">${pos ? 'The bots hold a paper position in this coin.' : pend ? 'Bots: ' + esc(pend.reason) : 'The bots write the setup after the next scan and paper-buy it if the following quote confirms.'}</p>
-      <div class="row2"><button class="btn" id="manualBtn" style="min-height:32px;font-size:12px">Add my own setup instead</button></div></div>`;
-    return;
-  }
-  if (formKey === r.key + r.snapshot_id) return;
-  const prev = formKey && formKey.startsWith(r.key) ? readForm() : null;
-  formKey = r.key + r.snapshot_id;
-  const p0 = n(r.price) || 0;
-  ap.innerHTML = `<div class="apf"><h3><span>${S.auto_trade.enabled ? 'Your own setup (optional)' : 'Approve a paper setup'}</span><small style="color:var(--mute);font:500 12px Inter">expires in ${S.limits.ttl / 60} min</small></h3>
-    <div class="grid3"><label>Entry trigger<input type="number" step="any" id="apEntry" value="${prev?.entry ?? +p0.toPrecision(6)}"></label>
-    <label>Stop<input type="number" step="any" id="apStop" value="${prev?.stop ?? +(p0 * .95).toPrecision(6)}"></label>
-    <label>Target<input type="number" step="any" id="apTarget" value="${prev?.target ?? +(p0 * 1.1).toPrecision(6)}"></label></div>
-    <div class="row2"><span class="seg" id="apTrig"><button data-t="at_or_above" aria-pressed="true">at or above</button><button data-t="at_or_below">at or below</button></span>
-    <input type="text" id="apSetup" placeholder="Your setup, e.g. reclaim of 1h high" style="flex:1;min-width:150px" value="${esc(prev?.setup || '')}"><input type="text" id="apRev" placeholder="Reviewer" style="width:90px" value="${esc(prev?.reviewer || localStorage.reviewer || '')}"></div>
-    <div class="row2"><label class="chk"><input type="checkbox" id="apContract" ${prev?.contract_ok ? 'checked' : ''}> I checked the contract (no transfer limits, no whale holders)</label></div>
-    <div class="row2"><label class="chk"><input type="checkbox" id="apSocial"> This entry is based only on a social post</label><span class="sp" style="flex:1"></span><button class="btn hot" id="apGo">Record approval</button></div>
-    <div class="msg" id="apMsg">Snapshot ${esc(r.snapshot_id)} · ${hhmm(r.retrieved_utc)}. A fill needs a later quote that meets the trigger while all six checks still pass.</div></div>`;
-  ap.dataset.snap = r.snapshot_id;
-}
-function readForm() {
-  return {entry: $('apEntry')?.value, stop: $('apStop')?.value, target: $('apTarget')?.value, setup: $('apSetup')?.value, reviewer: $('apRev')?.value,
-          trigger: document.querySelector('#apTrig [aria-pressed=true]')?.dataset.t || 'at_or_above', contract_ok: $('apContract')?.checked, social_only: $('apSocial')?.checked};
+  const pend = S.activity.slice().reverse().find(x => x.kind === 'SETUP' && x.token_id === r.token_id);
+  const tick = S.activity.slice().reverse().find(x => x.kind === 'TICKET' && x.token_id === r.token_id);
+  const msg = hl ? 'Hyperliquid is watched only; the bots do not trade it.'
+    : pos ? `The bots hold this coin on paper (${esc(pos.ticket_id)}). They sell at the stop, the target or after ${S.auto_trade.max_hold_minutes} min.`
+    : S.desk.halted ? `Trading is paused: ${esc(S.desk.halt_reason)}. Settings › Reset paper desk starts a fresh $150.`
+    : r.verdict === 'WATCH' ? (pend ? 'Bots: ' + esc(pend.reason) : 'READY. The bots set this up on the next scan and buy it on paper if the following quote confirms.')
+    : 'Not READY, so the bots leave it alone until all six checks pass.';
+  ap.innerHTML = `<div class="apf"><h3><span>Bots</span><small style="color:var(--grn);font:700 12px Outfit">FULLY AUTOMATIC · NO APPROVAL</small></h3>
+    <p class="note" style="margin:0">${msg}</p>${tick ? `<p class="note" style="margin:4px 0 0">Last ticket: ${esc(tick.reason)}</p>` : ''}</div>`;
 }
 function renderHolds() {
   const L = S.limits;
@@ -523,7 +506,7 @@ function renderHolds() {
     return `<div class="hc" data-key="${esc(p.key)}"><div class="t"><i style="background:${F.color}">${esc((r?.label || p.token_id).slice(0, 2))}</i><b>${esc(r?.label || p.token_id.slice(0, 8))}</b></div>
       <small>${esc(p.ticket_id)} · ${esc(p.reviewer)} · ${esc(p.floor)}</small><div class="fig sp"><svg viewBox="0 0 120 44" preserveAspectRatio="none">${lineSVG((r?.history || []).slice(-30), 0, 2, 120, 40, g >= 0 ? '#3ee08f' : '#ff3b4f', true)}</svg></div>
       <span class="v">${money(v)}</span><span class="pl ${cls(g)}">${pct(g)}</span><small>stop ${px(p.stop)} · target ${px(p.target)}</small></div>`; });
-  while (cards.length < L.max_open) cards.push(`<div class="hc empty">Empty desk<br>${S.auto_trade.enabled ? 'bots fill it from READY coins' : 'approve a READY coin to fill it'}</div>`);
+  while (cards.length < L.max_open) cards.push(`<div class="hc empty">Empty desk<br>bots fill it from READY coins</div>`);
   $('holds').innerHTML = cards.join('');
   const t = S.trades.slice().reverse();
   $('journal').innerHTML = t.length ? `<table><tr><th>ticket</th><th>floor</th><th>entry</th><th>units</th><th>exit</th><th>costs</th><th>net P&amp;L</th><th>status</th></tr>` +
@@ -550,7 +533,7 @@ function renderDrawer() {
   $('limits').innerHTML = [['starting cash', money(S.desk.start)], ['max open positions', L.max_open], ['per coin', (L.token_pct * 100) + '% of equity'], ['total exposure', (L.exposure_pct * 100) + '% of equity'],
     ['planned loss', (L.risk_pct * 100) + '% per trade'], ['entry halt', money(L.halt)], ['fees + slippage', `${(L.fee * 100).toFixed(1)}% + ${(L.slip * 100).toFixed(1)}% per side`], ['scan interval', L.interval / 60 + ' min'],
     ['1 liquidity', '>= ' + big(G.min_liquidity_usd)], ['2 volume 1h', '> ' + big(G.min_volume_h1_usd)], ['3 5m rise', '< +' + G.max_change_m5_pct + '%'], ['4 sells', '< ' + G.sell_buy_ratio_reject + 'x buys'],
-    ['5 losses', G.max_closed_losses_per_token + ' = out'], ['6 evidence', 'never a post alone'], ['approval expires', L.ttl / 60 + ' min'], ['Jev review', L.jev ? 'on' : 'off (manual)'], ['auto-trade', S.auto_trade.enabled ? 'on (paper)' : 'off'], ['auto stop', '-' + (S.auto_trade.stop_pct * 100) + '%'], ['auto target', S.auto_trade.reward_risk + 'x the stop distance'], ['max hold', S.auto_trade.max_hold_minutes + ' min']]
+    ['5 losses', G.max_closed_losses_per_token + ' = out'], ['6 evidence', 'never a post alone'], ['approval expires', L.ttl / 60 + ' min'], ['Jev review', L.jev ? 'on' : 'off (manual)'], ['auto-trade', 'always on (paper)'], ['auto stop', '-' + (S.auto_trade.stop_pct * 100) + '%'], ['auto target', S.auto_trade.reward_risk + 'x the stop distance'], ['max hold', S.auto_trade.max_hold_minutes + ' min']]
     .map(([k, v]) => `<span class="chip"><em>${k}</em>${v}</span>`).join('');
   const u = S.update.info;
   $('updBox').innerHTML = `<b>${esc(S.version)}</b><span class="mode">${u ? (u.available ? 'New: ' + esc(u.latest) + ' · ' + esc(u.message || '') : 'You have the latest version') : esc(S.update.error || 'Not checked yet')}</span><span style="flex:1"></span>` +
@@ -564,14 +547,11 @@ window.addEventListener('hashchange', () => { view = decodeURIComponent(location
 document.addEventListener('click', async e => {
   const t = e.target.closest('button, .ovc, a[data-f]'); if (!t) return;
   if (t.matches('.ovc')) { location.hash = encodeURIComponent(t.dataset.go); return; }
-  if (t.matches('.row[data-key], .hc[data-key]')) { sel = t.dataset.key; formKey = null; manualOpen = false; render(); return; }
+  if (t.matches('.row[data-key], .hc[data-key]')) { sel = t.dataset.key; render(); return; }
   if (t.id === 'scanBtn') { await api('/api/discover', {}); return poll.now(); }
-  if (t.id === 'manualBtn') { manualOpen = true; formKey = null; render(); return; }
-  if (t.id === 'tradeBtn') { await api('/api/autotrade', {on: !S.auto_trade.enabled}); return poll.now(); }
-  if (t.id === 'resetBtn') { if (confirm('Start a fresh $150 paper desk? The current session is archived, not deleted.')) { await api('/api/reset', {}); toast('Fresh $150 paper desk started.'); } return poll.now(); }
-  if (t.id === 'autoBtn') { await api('/api/auto', {on: !S.auto.on}); return poll.now(); }
+  if (t.id === 'resetBtn') { if (t.dataset.armed) { await api('/api/reset', {}); toast('Fresh $150 paper desk started.'); delete t.dataset.armed; t.textContent = 'Reset paper desk ($150)'; } else { t.dataset.armed = 1; t.textContent = 'Click again to reset'; } return poll.now(); }
   if (t.id === 'stepBtn') { await api('/api/step', {}); return poll.now(); }
-  if (t.id === 'runBtn') { const m = +$('mins').value; if (m > 60 && !confirm(`Run a ${m}-minute session? Keep this app open and the computer awake.`)) return; await api('/api/session/start', {minutes: m}); return poll.now(); }
+  if (t.id === 'runBtn') { const m = +$('mins').value; await api('/api/session/start', {minutes: m}); return poll.now(); }
   if (t.id === 'stopBtn') { await api('/api/session/stop', {}); return poll.now(); }
   if (t.id === 'setBtn') { $('drawer').classList.add('open'); renderDrawer(); return; }
   if (t.id === 'closeDrawer') { $('drawer').classList.remove('open'); return; }
@@ -579,19 +559,14 @@ document.addEventListener('click', async e => {
   if (t.id === 'verBtn' || t.id === 'updChk' || t.id === 'updGo') {
     const u = S?.update.info;
     if (u && u.available) { if (S.session.running) return toast('Stop the running session before updating.');
-      if (confirm(`Install ${u.latest}? Your watchlist, settings and results are kept. The app restarts.`)) { await api('/api/update/apply', {}); toast('Installing update… the app will restart.'); } }
+      await api('/api/update/apply', {}); toast('Installing update… the app will restart.'); }
     else { await api('/api/update/check', {}); toast('Checking for updates…'); }
     return poll.now();
   }
   if (t.dataset.r) { eqRange = t.dataset.r; render(); return; }
   if (t.dataset.af) { actFilt = t.dataset.af; renderActivity(); return; }
   if (t.dataset.t) { t.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === t)); return; }
-  if (t.id === 'apGo') {
-    const body = Object.assign(readForm(), {snapshot_id: $('apf').dataset.snap}); localStorage.reviewer = body.reviewer || '';
-    const j = await api('/api/approve', body); const m = $('apMsg');
-    if (m) { m.textContent = j.message || ''; m.className = 'msg ' + (j.ok ? 'ok' : 'bad'); }
-    return;
-  }
+
 });
 $('srch').addEventListener('input', e => { search = e.target.value.trim().toLowerCase(); if (S) render(); });
 $('drawer').addEventListener('click', e => { if (e.target.id === 'drawer') $('drawer').classList.remove('open'); });
