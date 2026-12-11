@@ -1,6 +1,8 @@
 name: Live paper research run
 
 on:
+  schedule:
+    - cron: "0 0,6,12,18 * * *"   # extra test runs; the guard below limits them to Dec 12 2026
   workflow_dispatch:
     inputs:
       minutes:
@@ -17,7 +19,15 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    env:
+      MINUTES: ${{ inputs.minutes || '300' }}
+      INTERVAL: ${{ inputs.interval || '60' }}
     steps:
+      - name: Only run scheduled tests on Dec 12 2026
+        if: github.event_name == 'schedule'
+        run: |
+          d=$(date -u +%Y-%m-%d)
+          if [ "$d" != "2026-12-12" ]; then echo "outside the test window ($d)"; exit 1; fi
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -27,15 +37,15 @@ jobs:
           python - <<'PY'
           import json
           c = json.load(open("config.json"))
-          c["session"]["interval_seconds"] = int("${{ inputs.interval }}")
-          c["data"]["stale_seconds"] = max(120, int("${{ inputs.interval }}") * 2)
+          c["session"]["interval_seconds"] = int("${{ env.INTERVAL }}")
+          c["data"]["stale_seconds"] = max(120, int("${{ env.INTERVAL }}") * 2)
           c["discovery"]["per_floor"] = 15
           c["discovery"]["refresh_minutes"] = 15
           c["output_dir"] = "research_out"
           json.dump(c, open("research.json", "w"), indent=2)
           PY
       - name: Run the desk
-        run: python floors.py --config research.json run --minutes ${{ inputs.minutes }}
+        run: python floors.py --config research.json run --minutes ${{ env.MINUTES }}
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
