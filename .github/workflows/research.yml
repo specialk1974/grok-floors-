@@ -1,0 +1,48 @@
+name: Live paper research run
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Minutes to run"
+        default: "90"
+      interval:
+        description: "Seconds between scans"
+        default: "60"
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Research config
+        run: |
+          python - <<'PY'
+          import json
+          c = json.load(open("config.json"))
+          c["session"]["interval_seconds"] = int("${{ inputs.interval }}")
+          c["data"]["stale_seconds"] = max(120, int("${{ inputs.interval }}") * 2)
+          c["discovery"]["per_floor"] = 15
+          c["discovery"]["refresh_minutes"] = 15
+          c["output_dir"] = "research_out"
+          json.dump(c, open("research.json", "w"), indent=2)
+          PY
+      - name: Run the desk
+        run: python floors.py --config research.json run --minutes ${{ inputs.minutes }}
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: research-output
+          path: |
+            research_out/*.csv
+            research_out/state.json
+            research_out/raw/
+          retention-days: 14
