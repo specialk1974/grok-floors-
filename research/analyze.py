@@ -125,10 +125,13 @@ def main(out):
                 "m5bs": ((r.get("txns") or {}).get("m5") or {}),
                 "age_h": (ts - (r.get("pairCreatedAt") or 0) / 1000) / 3600 if r.get("pairCreatedAt") else None,
             }
+            feat["coin"] = k
+            feat["sid"] = s["snapshot_id"]
             for m in (5, 15, 30, 60):
                 p2 = fwd(k, ts, m)
                 feat[f"f{m}"] = (p2 / px - 1 - RT_COST) if p2 else None
             rows.append(feat)
+    rowmap = {r["sid"]: r for r in rows}
     ready = [r for r in rows if r["verdict"] == "WATCH"]
     skip = [r for r in rows if r["verdict"] == "SKIP"]
     for name, rs in (("READY", ready), ("SKIP (rejected)", skip)):
@@ -200,6 +203,76 @@ def main(out):
         per = " | ".join(f"{fl} {stats([x for f2, x in r if f2 == fl])}" for fl in ("Pump.fun", "Fomo", "Robinhood"))
         print(line)
         print("     " + per)
+    print("=" * 70)
+    print("5. ALTERNATIVE ENTRY RULES (all floors, every OK quote; forward returns net of 2%)")
+    print("   coins = distinct coins behind the sample; overlapping minutes inflate n")
+    for r in rows:
+        r["ready"] = r["verdict"] == "WATCH"
+    base_ok = lambda r: (r["liq"] or 0) >= 40000 and (r["vol"] or 0) > 50000 and (r["m5"] if r["m5"] is not None else 99) < 10
+    rules = {
+        "all quotes (no filter)": lambda r: True,
+        "six rules READY (current)": lambda r: r["ready"],
+        "READY and 1h<-10% (falling)": lambda r: r["ready"] and (r["h1"] or 0) < -10,
+        "liq/vol ok + 1h>0 + 6h>0": lambda r: base_ok(r) and (r["h1"] or -1) > 0 and (r["h6"] or -1) > 0,
+        "liq/vol ok + 1h>0 + 6h>0 + flow>=1.2": lambda r: base_ok(r) and (r["h1"] or -1) > 0 and (r["h6"] or -1) > 0 and r["bs"] >= 1.2,
+        "liq/vol ok + 6h>20 + 1h>-5 + 5m dip": lambda r: base_ok(r) and (r["h6"] or -1) > 20 and (r["h1"] or -99) > -5 and -6 < (r["m5"] if r["m5"] is not None else 0) < 0,
+        "liq/vol ok + 1h>5 + 5m 0..5": lambda r: base_ok(r) and (r["h1"] or -1) > 5 and 0 <= (r["m5"] if r["m5"] is not None else -1) < 5,
+        "liq>=100K + 1h>0 + 6h>0": lambda r: (r["liq"] or 0) >= 100000 and (r["vol"] or 0) > 50000 and (r["h1"] or -1) > 0 and (r["h6"] or -1) > 0,
+        "age>24h + 1h>0 + 6h>0": lambda r: base_ok(r) and (r["age_h"] or 0) > 24 and (r["h1"] or -1) > 0 and (r["h6"] or -1) > 0,
+    }
+    tkey = {}
+    for k, pts in path.items():
+        for ts, px, s in pts:
+            tkey[s["snapshot_id"]] = k
+    for name, fn in rules.items():
+        sel = [r for r in rows if fn(r)]
+        coins = len({r["coin"] for r in sel})
+        print(f" {name}: coins={coins}")
+        for m in (15, 30, 60):
+            print(f"   +{m:>2}m {stats([r[f'f{m}'] for r in sel])}")
+        for fl in ("Pump.fun", "Robinhood", "Fomo"):
+            fs = [r for r in sel if r["floor"] == fl]
+            if fs:
+                print(f"     {fl:<10} coins={len({r['coin'] for r in fs})} +30m {stats([r['f30'] for r in fs])}")
+
+    print("=" * 70)
+    print("6. FULL REPLAY: entry rule x exit rule (one position per coin at a time, 2% cost)")
+
+    def replay2(entry_fn, stop, tgt, hold, trail=None):
+        res = []
+        for k, pts in path.items():
+            busy = 0
+            for i, (ts, px, s) in enumerate(pts):
+                if ts < busy or i + 1 >= len(pts):
+                    continue
+                r = rowmap.get(s["snapshot_id"])
+                if not r or not entry_fn(r):
+                    continue
+                if pts[i + 1][1] < px:
+                    continue  # needs a confirming next quote at or above
+                ts0, e, _ = pts[i + 1]
+                peak, out = e, None
+                for ts2, p2, _ in pts[i + 2:]:
+                    peak = max(peak, p2)
+                    if p2 <= e * (1 - stop) or (trail and peak > e * (1 + trail) and p2 <= peak * (1 - trail)):
+                        out = (ts2, p2)
+                    elif p2 >= e * (1 + tgt) or (ts2 - ts0) / 60 >= hold:
+                        out = (ts2, p2)
+                    if out:
+                        break
+                if out is None:
+                    break
+                busy = out[0] + 600  # 10 min cooldown after an exit
+                res.append((s["floor"], out[1] / e - 1 - RT_COST))
+        return res
+    exits = [(0.05, 0.10, 180, None), (0.08, 0.20, 120, None), (0.10, 0.30, 180, 0.08), (0.12, 0.40, 240, 0.10)]
+    for name in ("six rules READY (current)", "liq/vol ok + 1h>0 + 6h>0", "liq/vol ok + 1h>0 + 6h>0 + flow>=1.2",
+                 "liq/vol ok + 6h>20 + 1h>-5 + 5m dip", "liq>=100K + 1h>0 + 6h>0", "age>24h + 1h>0 + 6h>0"):
+        print(f" entry: {name}")
+        for stop, tgt, hold, trail in exits:
+            r = replay2(rules[name], stop, tgt, hold, trail)
+            tot = sum(x for _, x in r)
+            print(f"   stop {stop * 100:>3.0f}% tgt {tgt * 100:>3.0f}% hold {hold:>3}m trail {trail or '-'}: {stats([x for _, x in r])} sum={tot * 100:+.1f}%")
     print("=" * 70)
     n_tokens = len({(s['chain'], s['token_id']) for s in snaps})
     span = (max(t(s["retrieved_utc"]) for s in snaps) - min(t(s["retrieved_utc"]) for s in snaps)) / 60 if snaps else 0
