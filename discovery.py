@@ -27,9 +27,9 @@ TOKENS = "https://api.dexscreener.com/tokens/v1/{chain}/{addrs}"
 
 AUTO_FIELDS = ["floor", "chain", "token_id", "pair_id", "label", "discovered_utc", "source", "score"]
 DEFAULTS = {
-    "enabled": True, "refresh_minutes": 15, "per_floor": 8, "min_liquidity_usd": 5000,
+    "enabled": True, "refresh_minutes": 15, "per_floor": 8, "min_liquidity_usd": 40000,
     "robinhood_queries": ["robinhood", "hood"], "fomo_queries": [], "pump_queries": ["pump"],
-    "min_volume_h1_usd": 1000,
+    "min_volume_h1_usd": 25000,
 }
 
 

@@ -212,6 +212,7 @@ def main(out):
     rules = {
         "all quotes (no filter)": lambda r: True,
         "six rules READY (current)": lambda r: r["ready"],
+        "v2: READY + 1h>0 + 6h>0": lambda r: r["ready"] and (r["h1"] or -1) > 0 and (r["h6"] or -1) > 0,
         "READY and 1h<-10% (falling)": lambda r: r["ready"] and (r["h1"] or 0) < -10,
         "liq/vol ok + 1h>0 + 6h>0": lambda r: base_ok(r) and (r["h1"] or -1) > 0 and (r["h6"] or -1) > 0,
         "liq/vol ok + 1h>0 + 6h>0 + flow>=1.2": lambda r: base_ok(r) and (r["h1"] or -1) > 0 and (r["h6"] or -1) > 0 and r["bs"] >= 1.2,
@@ -265,8 +266,8 @@ def main(out):
                 busy = out[0] + 600  # 10 min cooldown after an exit
                 res.append((s["floor"], out[1] / e - 1 - RT_COST))
         return res
-    exits = [(0.05, 0.10, 180, None), (0.08, 0.20, 120, None), (0.10, 0.30, 180, 0.08), (0.12, 0.40, 240, 0.10)]
-    for name in ("six rules READY (current)", "liq/vol ok + 1h>0 + 6h>0", "liq/vol ok + 1h>0 + 6h>0 + flow>=1.2",
+    exits = [(0.05, 0.10, 180, None), (0.08, 0.20, 180, None), (0.08, 0.20, 120, None), (0.10, 0.30, 180, 0.08), (0.12, 0.40, 240, 0.10)]
+    for name in ("six rules READY (current)", "v2: READY + 1h>0 + 6h>0", "liq/vol ok + 1h>0 + 6h>0", "liq/vol ok + 1h>0 + 6h>0 + flow>=1.2",
                  "liq/vol ok + 6h>20 + 1h>-5 + 5m dip", "liq>=100K + 1h>0 + 6h>0", "age>24h + 1h>0 + 6h>0"):
         print(f" entry: {name}")
         for stop, tgt, hold, trail in exits:

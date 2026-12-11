@@ -54,7 +54,7 @@
     "enabled": true,
     "refresh_minutes": 15,
     "per_floor": 8,
-    "min_liquidity_usd": 5000,
+    "min_liquidity_usd": 40000,
     "pump_queries": [
       "pump"
     ],
@@ -63,14 +63,19 @@
       "hood"
     ],
     "fomo_queries": [],
-    "min_volume_h1_usd": 1000
+    "min_volume_h1_usd": 25000
   },
   "auto_trade": {
-    "stop_pct": 0.05,
-    "reward_risk": 2.0,
-    "max_new_per_step": 2,
+    "stop_pct": 0.08,
+    "reward_risk": 2.5,
+    "max_new_per_step": 1,
     "min_quotes": 1,
     "max_hold_minutes": 180,
-    "ttl_seconds": 420
-  }
+    "ttl_seconds": 420,
+    "min_change_h1_pct": 0.0,
+    "min_change_h6_pct": 0.0,
+    "floor_loss_streak": 2,
+    "floor_pause_minutes": 60
+  },
+  "strategy_version": 2
 }

@@ -22,7 +22,7 @@ For each coin the bots pick its deepest pool, then the six checks run on fresh p
 The app is fully automatic: there is no approval step and no on/off switch. The bots trade on paper by themselves:
 
 1. A coin passes all six checks on a scan (READY).
-2. The bots write a setup: entry at or above the current price, stop 5% below, target 2x the stop distance (`config.json > auto_trade`).
+2. The bots write a setup only if the coin is rising over both 1h and 6h (they never buy a falling coin): entry at or above the current price, stop 8% below, target 2.5x the stop distance, one new setup per scan. Two losses in a row on a floor pause that floor's new setups for 60 minutes (`config.json > auto_trade`).
 3. On a **later** quote that meets the entry while all six checks still pass, the desk paper-fills it with modeled fees and slippage.
 4. It closes at the stop (at the observed price, not the stop), the target, or after 3 hours at the observed price.
 

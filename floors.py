@@ -52,6 +52,7 @@ SNAPSHOT_FIELDS = [
     "token_id", "pair_id", "label", "source", "status", "price_usd",
     "liquidity_usd", "volume_h1", "buys_h1", "sells_h1", "change_m5",
     "best_bid", "best_ask", "bid_depth_usd", "ask_depth_usd", "error",
+    "change_h1", "change_h6",
 ]
 DECISION_FIELDS = [
     "utc", "kind", "floor", "chain", "token_id", "snapshot_id", "r1_liquidity",
@@ -71,11 +72,16 @@ APPROVAL_FIELDS = ["approval_id", "created_utc", "chain", "token_id", "snapshot_
                    "trigger_type", "entry_trigger", "stop", "target",
                    "contract_review", "setup_note", "reviewer", "social_only"]
 AUTO_APPROVAL_FIELDS = APPROVAL_FIELDS + ["ttl_seconds"]
+STRATEGY_VERSION = 2
 AUTO_TRADE_DEFAULTS = {
     "enabled": True,            # paper only: the bots write and fill their own setups
-    "stop_pct": 0.05,           # stop 5% under the trigger price
-    "reward_risk": 2.0,         # target = 2x the stop distance
-    "max_new_per_step": 2,      # at most this many new auto setups per scan
+    "stop_pct": 0.08,           # stop 8% under the trigger (5% was inside normal 1-min noise)
+    "reward_risk": 2.5,         # target = 2.5x the stop distance (covers ~2% round-trip cost)
+    "max_new_per_step": 1,      # at most this many new auto setups per scan
+    "min_change_h1_pct": 0.0,   # trend filter: bots never buy a coin that is down over 1h ...
+    "min_change_h6_pct": 0.0,   # ... or down over 6h (research: READY coins that were falling lost)
+    "floor_loss_streak": 2,     # this many losses in a row on one floor ...
+    "floor_pause_minutes": 60,  # ... pauses new bot setups on that floor for this long
     "min_quotes": 1,            # set up on the first READY scan; the fill still needs a later quote
     "max_hold_minutes": 180,    # close at the observed price after this long (0 = never)
     "ttl_seconds": 420,         # auto setups wait one scan interval (+ margin) for a later quote
@@ -136,10 +142,37 @@ def key_of(chain: str, token_id: str) -> str:
     return f"{chain}:{token}"
 
 
+# Strategy v2 (research run, Dec 2026): the old v1 values are replaced once on load.
+STRATEGY_V2 = {
+    "auto_trade": {"stop_pct": 0.08, "reward_risk": 2.5, "max_new_per_step": 1,
+                   "min_change_h1_pct": 0.0, "min_change_h6_pct": 0.0,
+                   "floor_loss_streak": 2, "floor_pause_minutes": 60},
+    "discovery": {"min_liquidity_usd": 40000, "min_volume_h1_usd": 25000},
+}
+
+
+def migrate_config(cfg: dict) -> bool:
+    """Bring an older saved config up to the current strategy. Returns True if changed."""
+    if int(cfg.get("strategy_version", 1)) >= STRATEGY_VERSION:
+        return False
+    for section, vals in STRATEGY_V2.items():
+        cfg.setdefault(section, {}).update(vals)
+    cfg["strategy_version"] = STRATEGY_VERSION
+    return True
+
+
 def load_config(path: Path | None = None) -> dict:
     path = path or ROOT / "config.json"
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        cfg = json.load(f)
+    if migrate_config(cfg):
+        try:
+            tmp = path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError:
+            pass  # read-only config: the migrated values still apply in memory
+    return cfg
 
 
 def read_csv(path: Path) -> list[dict]:
@@ -154,6 +187,12 @@ def append_csv(path: Path, fields: list[str], rows: list[dict]) -> None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     new = not path.exists() or path.stat().st_size == 0
+    if not new:
+        with open(path, newline="", encoding="utf-8") as f:
+            header = next(csv.reader(f), [])
+        if header != fields:  # columns changed in a newer version: start a fresh file
+            path.replace(path.with_name(f"{path.stem}.old-{int(time.time())}{path.suffix}"))
+            new = True
     with open(path, "a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         if new:
@@ -315,6 +354,8 @@ def parse_dexscreener(payload: Any, item: WatchItem) -> dict:
     out["buys_h1"] = fnum(h1.get("buys"))
     out["sells_h1"] = fnum(h1.get("sells"))
     out["change_m5"] = fnum((pair.get("priceChange") or {}).get("m5"))
+    out["change_h1"] = fnum((pair.get("priceChange") or {}).get("h1"))
+    out["change_h6"] = fnum((pair.get("priceChange") or {}).get("h6"))
     if out["price_usd"] is None:
         out["status"] = "MISSING"
         out["error"] = "priceUsd missing"
@@ -374,7 +415,8 @@ class Collector:
                 "source": f"manual:{(r.get('source') or '').strip()}|by:{r['verified_by'].strip()}",
                 "price_usd": fnum(r.get("price_usd")), "liquidity_usd": fnum(r.get("liquidity_usd")),
                 "volume_h1": fnum(r.get("volume_h1")), "buys_h1": fnum(r.get("buys_h1")),
-                "sells_h1": fnum(r.get("sells_h1")), "change_m5": fnum(r.get("change_m5"))}
+                "sells_h1": fnum(r.get("sells_h1")), "change_m5": fnum(r.get("change_m5")),
+                "change_h1": fnum(r.get("change_h1")), "change_h6": fnum(r.get("change_h6"))}
 
     def collect(self, items: list[WatchItem], state: "State") -> list[dict]:
         snaps = []
@@ -724,6 +766,7 @@ class Desk:
             k = pos["key"]
             if pnl < 0:
                 self.state.data["losses"][k] = self.state.losses(k) + 1
+            self.track_floor_streak(pos["floor"], pnl)
             trade = dict(pos["trade"])
             trade.update({"exit_utc": now, "exit_snapshot_id": snap["snapshot_id"],
                           "exit_observed": r6(price), "exit_fill": r6(exit_fill),
@@ -735,6 +778,33 @@ class Desk:
             self.note("EXIT", f"{reason}; net P&L {pnl:.4f}", floor=pos["floor"], chain=pos["chain"],
                       token_id=pos["token_id"], snapshot_id=snap["snapshot_id"])
         return unresolved
+
+    def track_floor_streak(self, floor: str, pnl: float) -> None:
+        a = auto_cfg(self.cfg)
+        streaks = self.state.data.setdefault("floor_streak", {})
+        streaks[floor] = streaks.get(floor, 0) + 1 if pnl < 0 else 0
+        if a["floor_loss_streak"] and streaks[floor] >= a["floor_loss_streak"]:
+            until = self.clock() + timedelta(minutes=a["floor_pause_minutes"])
+            self.state.data.setdefault("floor_paused_until", {})[floor] = iso(until)
+            streaks[floor] = 0
+            self.note("PAUSE", f"{floor}: {a['floor_loss_streak']} losses in a row; bots pause new "
+                               f"setups on this floor for {a['floor_pause_minutes']} min", floor=floor)
+
+    def floor_paused(self, floor: str) -> bool:
+        until = parse_utc((self.state.data.get("floor_paused_until") or {}).get(floor))
+        return bool(until and until > self.clock())
+
+    def trend_block(self, s: dict) -> str:
+        """Bots only buy coins that are rising over 1h and 6h. Missing data fails closed."""
+        a = auto_cfg(self.cfg)
+        h1, h6 = fnum(s.get("change_h1")), fnum(s.get("change_h6"))
+        if h1 is None or h6 is None:
+            return "no 1h/6h trend data"
+        if h1 <= a["min_change_h1_pct"]:
+            return f"falling: 1h {h1:+g}%"
+        if h6 <= a["min_change_h6_pct"]:
+            return f"falling: 6h {h6:+g}%"
+        return ""
 
     # ---- approvals and entries
     def load_approvals(self) -> list[dict]:
@@ -762,6 +832,18 @@ class Desk:
             price = fnum(s.get("price_usd"))
             if k in pending or k in held or not price or seen.get(k, 0) < a["min_quotes"]:
                 continue
+            if self.floor_paused(s["floor"]):
+                continue
+            why = self.trend_block(s)
+            if why:
+                skipped = d.setdefault("trend_skips", {})
+                if skipped.get(k) != why.split(":")[0]:
+                    skipped[k] = why.split(":")[0]
+                    self.note("SKIP", f"bots skip {s.get('label') or s['token_id'][:8]}: {why} "
+                                      "(they only buy coins rising over 1h and 6h)",
+                              floor=s["floor"], chain=s["chain"], token_id=s["token_id"],
+                              snapshot_id=s["snapshot_id"])
+                continue
             stop = price * (1 - a["stop_pct"])
             target = price + (price - stop) * a["reward_risk"]
             now = iso(self.clock())
@@ -769,7 +851,8 @@ class Desk:
                          "created_utc": now, "chain": s["chain"], "token_id": s["token_id"],
                          "snapshot_id": s["snapshot_id"], "trigger_type": "at_or_above", "entry_trigger": r6(price),
                          "stop": r6(stop), "target": r6(target), "contract_review": "AUTO",
-                         "setup_note": f"auto momentum: rank {g.get('rank')}, entry >= {price:.8g}, "
+                         "setup_note": f"auto uptrend: rank {g.get('rank')}, 1h {s.get('change_h1')}%, "
+                                       f"6h {s.get('change_h6')}%, entry >= {price:.8g}, "
                                        f"stop -{a['stop_pct'] * 100:g}%, target {a['reward_risk']:g}R",
                          "reviewer": "AUTO", "social_only": "NO", "ttl_seconds": a["ttl_seconds"]})
             self.note("SETUP", f"bots set up {s.get('label') or s['token_id'][:8]}: entry >= {price:.8g}, "

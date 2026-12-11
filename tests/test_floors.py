@@ -26,11 +26,11 @@ class Clock:
         self.t += timedelta(seconds=seconds)
 
 
-def dex_payload(price=1.0, liq=62000, vol=81000, buys=35, sells=18, m5=4.0, token=SOL_TOKEN):
+def dex_payload(price=1.0, liq=62000, vol=81000, buys=35, sells=18, m5=4.0, token=SOL_TOKEN, h1=5.0, h6=20.0):
     return {"pairs": [{"chainId": "solana", "pairAddress": SOL_PAIR, "priceUsd": str(price),
                        "baseToken": {"address": token}, "liquidity": {"usd": liq},
                        "volume": {"h1": vol}, "txns": {"h1": {"buys": buys, "sells": sells}},
-                       "priceChange": {"m5": m5}}]}
+                       "priceChange": {"m5": m5, "h1": h1, "h6": h6}}]}
 
 
 BOOK = {"coin": "BTC", "time": 0, "levels": [[{"px": "100000", "sz": "1", "n": 1}],
@@ -474,7 +474,7 @@ def test_auto_trade_sets_up_then_fills_on_later_quote(env):
     desk.step()                       # first READY scan: bots write a setup, no fill on the same quote
     setups = F.read_csv(env["root"] / "output" / "auto_approvals.csv")
     assert len(setups) == 1 and setups[0]["reviewer"] == "AUTO" and not desk.state.data["positions"]
-    assert float(setups[0]["stop"]) == pytest.approx(0.95) and float(setups[0]["target"]) == pytest.approx(1.10)
+    assert float(setups[0]["stop"]) == pytest.approx(0.92) and float(setups[0]["target"]) == pytest.approx(1.20)
     env["clock"].advance(300)
     res = desk.step()                 # later quote meets entry >= 1.00 -> paper fill, no approval
     assert res["fills"] == 1
@@ -540,3 +540,76 @@ def test_session_end_halt_clears_for_next_run(env):
     assert desk.state.data["entries_halted"]
     desk.step()
     assert not desk.state.data["entries_halted"]
+
+
+# ---------------------------------------------------------------- strategy v2
+
+@pytest.mark.parametrize("h1,h6", [(-3.0, 20.0), (5.0, -12.0), (None, 20.0)])
+def test_bots_skip_falling_or_unknown_trend(env, h1, h6):
+    env["http"].dex = dex_payload(h1=h1, h6=h6)
+    desk = auto_env(env)
+    for _ in range(3):
+        desk.step()
+        env["clock"].advance(300)
+    assert not F.read_csv(env["root"] / "output" / "auto_approvals.csv")
+    assert not desk.state.data["positions"]
+    skips = [d for d in F.read_csv(env["root"] / "output" / "decisions.csv") if d["kind"] == "SKIP"]
+    assert len(skips) == 1  # explained once, not every scan
+
+
+def test_snapshot_records_1h_and_6h_change(env):
+    desk = env["make"]()
+    snaps, _ = desk.scan()
+    s = next(x for x in snaps if x["chain"] == "solana")
+    assert s["change_h1"] == 5.0 and s["change_h6"] == 20.0
+
+
+def test_floor_pauses_after_two_losses_in_a_row(env):
+    desk = auto_env(env)
+    desk.track_floor_streak("Pump.fun", -1.0)
+    assert not desk.floor_paused("Pump.fun")
+    desk.track_floor_streak("Pump.fun", -1.0)
+    assert desk.floor_paused("Pump.fun") and not desk.floor_paused("Fomo")
+    for _ in range(2):
+        desk.step()
+        env["clock"].advance(300)
+    assert not F.read_csv(env["root"] / "output" / "auto_approvals.csv")
+    env["clock"].advance(3600)
+    assert not desk.floor_paused("Pump.fun")
+    desk.step()
+    assert len(F.read_csv(env["root"] / "output" / "auto_approvals.csv")) == 1
+
+
+def test_win_resets_floor_streak(env):
+    desk = auto_env(env)
+    desk.track_floor_streak("Pump.fun", -1.0)
+    desk.track_floor_streak("Pump.fun", 2.0)
+    desk.track_floor_streak("Pump.fun", -1.0)
+    assert not desk.floor_paused("Pump.fun")
+
+
+def test_old_saved_config_is_migrated_once(tmp_path):
+    old = json.loads((ROOT / "config.json").read_text())
+    old.pop("strategy_version")
+    old["auto_trade"].update({"stop_pct": 0.05, "reward_risk": 2.0, "max_new_per_step": 2})
+    old["discovery"].update({"min_liquidity_usd": 5000, "min_volume_h1_usd": 1000})
+    old["paper"]["starting_cash"] = 500.0  # a user value outside the strategy is kept
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps(old))
+    cfg = F.load_config(p)
+    assert cfg["auto_trade"]["stop_pct"] == 0.08 and cfg["auto_trade"]["reward_risk"] == 2.5
+    assert cfg["discovery"]["min_liquidity_usd"] == 40000 and cfg["paper"]["starting_cash"] == 500.0
+    saved = json.loads(p.read_text())
+    assert saved["strategy_version"] == F.STRATEGY_VERSION
+    saved["auto_trade"]["stop_pct"] = 0.1  # later hand edits survive
+    p.write_text(json.dumps(saved))
+    assert F.load_config(p)["auto_trade"]["stop_pct"] == 0.1
+
+
+def test_csv_with_old_columns_is_rotated(tmp_path):
+    p = tmp_path / "snapshots.csv"
+    p.write_text("snapshot_id,price_usd\nold,1\n")
+    F.append_csv(p, F.SNAPSHOT_FIELDS, [{"snapshot_id": "new"}])
+    rows = F.read_csv(p)
+    assert [r["snapshot_id"] for r in rows] == ["new"] and "change_h6" in rows[0]
+    assert len(list(tmp_path.glob("snapshots.old-*.csv"))) == 1
