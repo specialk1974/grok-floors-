@@ -1,8 +1,6 @@
 name: Live paper research run
 
 on:
-  schedule:
-    - cron: "0 0,6,12,18 * * *"   # extra test runs; the guard below limits them to Dec 12 2026
   workflow_dispatch:
     inputs:
       minutes:
